@@ -25,10 +25,23 @@ Jeder Kochtag bekommt das Gericht mit der besten Passung: gemeinsame frische Zut
 - `naehrwerte.js` – ungefähre kcal je 100 g der Zutaten. Daraus rechnet die App kcal je Portion und je 100 g fertiges Gericht (Einschätzung, etwa ±15 %). Eltern sehen die Kalorien, Philip nicht.
 - `familie-sync.js` – Anmeldung, in allen Repos gleich
 
+## Rezeptsammlung
+
+Neben Hauptgerichten gibt es Sammlungen für süße Hauptgerichte, Kuchen & Torten, Plätzchen & Kekse, Desserts, Frühstück, Brot & Snacks und Sonstiges.
+Automatisch vorgeschlagen werden nur Hauptgerichte (außer sie sind mit „🚫 Nicht vorschlagen“ markiert). Süße Hauptgerichte lassen sich von Hand einplanen.
+Kuchen, Plätzchen usw. behalten ihre Originalmengen („ergibt 40 Stück“) und lassen sich mit Faktor als „Extra“ auf den Einkaufszettel setzen. Jedes Rezept kann eine Quelle haben (Buch, Seite) – die Suche findet auch Buchtitel.
+
+## Gesundheit und Themenwochen (nur Elternansicht)
+
+- Je Rezept: Eiweiß, Gemüse (g je Portion), Hülsenfrüchte, Vollkorn, Nüsse/Olivenöl, Fisch, Fleisch/Wurst, viel Butter/Sahne und Longevity-Punkte (0–5). Werte sind Schätzungen aus den Zutaten (`naehrwerte.js`, jetzt mit Eiweiß je 100 g).
+- Thema je Woche: ⚖️ Ausgewogen (DGE), 🪶 Leicht & Abnehmen, 💪 Proteinreich, 🌿 Longevity (Ernährungskompass / Mittelmeerküche). Das Thema steuert die Vorschläge.
+- Wochen-Check nach den DGE-Empfehlungen 2024: Hülsenfrüchte mind. 1×, Fisch 1–2×, Fleisch höchstens 300 g, Gemüse, Vollkorn, Eiweiß.
+- „✨ Variante erstellen“ im Rezept: Claude schreibt das Rezept gesünder, leichter, eiweißreicher oder nach Longevity-Muster um und erklärt die Änderungen; die Variante wird als neues Rezept gespeichert und mit dem Original verknüpft.
+
 ## Rezept aus Fotos
 
 Unter Rezepte → „📷 Foto“ (oder im Formular „Eigenes Rezept“): bis zu 10 Fotos (Reihenfolge egal) von einer Kochbuchseite, einem Zettel oder einem Bildschirmfoto – oder von Zutaten, dann gibt es einen Vorschlag.
-Die Edge Function `rezept-foto` (Quelltext in `supabase/functions/rezept-foto/`) liest die Fotos mit Claude, rechnet auf 3 Portionen um und liefert Abteilung und ungefähre kcal je Zutat.
+Die Edge Function `rezept-foto` (Quelltext in `supabase/functions/rezept-foto/`) liest die Fotos mit Claude, rechnet auf 3 Portionen um und liefert Abteilung, ungefähre kcal und Eiweiß je Zutat, erkennt Sammlung, Quelle (Buch/Seite) und bei Gebäck die Stückzahl. Mit `ziel` statt Fotos schreibt sie Varianten.
 Das Formular wird vorausgefüllt und erst nach dem Prüfen gespeichert. Nur für angemeldete Familienmitglieder, höchstens 100 erfolgreiche Lesungen am Tag je Person (Schutz gegen Dauerschleifen).
 Nutzt das Secret `ANTHROPIC_API_KEY` im Familienspeicher (derselbe Schlüssel wie der Rechtschreib-Tie-Break).
 
