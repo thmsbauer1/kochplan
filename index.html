@@ -282,6 +282,10 @@ const me=()=>(FS&&FS.member())||{id:"local",display_name:"Ich",role:"parent"};
 const online=()=>!!(FS&&FS.session()&&FS.member());
 const isKid=()=>me().role==="child";
 
+/* Portionen eines Kochtags: am Tisch (Personen) + Mittagsboxen + für Vorrat/Einfrieren */
+const persOf=x=>x&&x.pers>0?x.pers:BASE;
+const totalOf=x=>persOf(x)+((x&&x.boxes)||0)+((x&&x.frz)||0);
+const mengenText=x=>`👥 ${persOf(x)}${x.boxes?" · 🍱 "+x.boxes:""}${x.frz?" · ❄️ "+x.frz:""}`;
 function hasContent(w){if(!w)return false;for(const k of["days","buy","prep","extra","pantry"])for(const x of Object.values(w[k]||{}))if(x&&x.t)return true;return false;}
 function blankWeek(){const days={};for(let d=0;d<7;d++)days[d]={cook:d<5,r:null,boxes:0,t:0};return{days,buy:{},prep:{},extra:{},pantry:{}};}
 function week(ws){ws=ws||S.ws;if(!S.weeks[ws])S.weeks[ws]=blankWeek();const w=S.weeks[ws];for(const k of["days","buy","prep","extra","pantry"])w[k]=w[k]||{};for(let d=0;d<7;d++)if(!w.days[d])w.days[d]={cook:d<5,r:null,boxes:0,t:0};return w;}
@@ -417,7 +421,7 @@ function buildList(ws){
     if(z.q==null)it.noq=true;else it.q+=z.q*f;it.days.add(d);
   };
   for(let d=0;d<7;d++){const x=w.days[d];if(!x.cook||!x.r)continue;const r=BYKEY[x.r];if(!r)continue;
-    const f=(BASE+(x.boxes||0))/BASE;r.zz.forEach(z=>add(z,f,d));if(x.opt)r.optz.forEach(z=>add(z,1,d));}
+    const f=totalOf(x)/BASE;r.zz.forEach(z=>add(z,f,d));if(x.opt)r.optz.forEach(z=>add(z,1,d));}
   const list=[...items.values()].map(it=>Object.assign(it,{qs:it.q&&!SPOON.has(it.u)?fmtQ(it.q,it.u):""}));
   for(const p of pantry.values()){const m=w.pantry[p.key];if(m&&m.v)list.push({key:p.key,n:p.n,u:null,q:0,qs:"",d:"vorrat",days:p.days});}
   for(const[id,x]of Object.entries(w.extra))if(x&&!x.del)list.push({key:"x:"+id,n:x.n,qs:"",d:"sonst",days:new Set(),extra:id});
@@ -457,14 +461,14 @@ function banner(){
 }
 
 function vWoche(){
-  const w=week(),c=catCount(w),boxes=Object.values(w.days).reduce((a,x)=>a+(x.cook&&x.r?(x.boxes||0):0),0);
+  const w=week(),c=catCount(w),boxes=Object.values(w.days).reduce((a,x)=>a+(x.cook&&x.r?(x.boxes||0):0),0),frz=Object.values(w.days).reduce((a,x)=>a+(x.cook&&x.r?(x.frz||0):0),0);
   const cook=Object.values(w.days).filter(x=>x.cook).length,planned=Object.values(w.days).filter(x=>x.cook&&x.r).length;
   const shared=weekShared(w,-1),sharedN=[...shared.values()].filter(v=>v>1).length;
   const kid=isKid();
   const kcs=Object.values(w.days).filter(x=>x.cook&&x.r&&BYKEY[x.r]).map(x=>kcal(BYKEY[x.r]).portion);
   const avg=kcs.length?Math.round(kcs.reduce((a,b)=>a+b,0)/kcs.length/10)*10:0;
   let h=weekBar()+banner();
-  h+=`<div class="summary">${avg&&showKcal()?`<span class="pill kc">Ø ≈ ${avg} kcal pro Abendessen</span>`:""}${Object.keys(CATS).map(k=>c[k]?`<span class="pill ${k}">${CATS[k][1]} ${c[k]}× ${CATS[k][0]}</span>`:"").join("")}${boxes?`<span class="pill box">🍱 ${boxes} ${boxes>1?"Boxen":"Box"}</span>`:""}${sharedN?`<span class="pill">🔗 ${sharedN} Zutaten doppelt genutzt</span>`:""}</div>`;
+  h+=`<div class="summary">${avg&&showKcal()?`<span class="pill kc">Ø ≈ ${avg} kcal pro Abendessen</span>`:""}${Object.keys(CATS).map(k=>c[k]?`<span class="pill ${k}">${CATS[k][1]} ${c[k]}× ${CATS[k][0]}</span>`:"").join("")}${boxes?`<span class="pill box">🍱 ${boxes} ${boxes>1?"Boxen":"Box"}</span>`:""}${frz?`<span class="pill">❄️ ${frz} Portion${frz>1?"en":""} Vorrat</span>`:""}${sharedN?`<span class="pill">🔗 ${sharedN} Zutaten doppelt genutzt</span>`:""}</div>`;
   h+=`<div class="row" style="margin-bottom:12px">${planned<cook?`<button class="btn grow" data-a="suggest">✨ ${planned?"Rest vorschlagen":"Woche vorschlagen"}</button>`:`<button class="btn sec grow" data-a="reshuffle">🔄 Neu mischen</button>`}<button class="btn ${kid?"":"sec"} grow" data-a="philip">⭐ ${kid?"Ich wähle!":"Philip wählt"}</button></div>`;
   const tIdx=S.ws===curWs()?todayIdx():-1;
   for(let d=0;d<7;d++){
@@ -477,14 +481,14 @@ function vWoche(){
       }else h+=`<button class="empty" data-a="pick" data-d="${d}">＋ Gericht wählen</button>`;
       h+=`</div><div class="dctl"><button class="mini on" data-a="cook" data-d="${d}" title="Kochtag an/aus">🍳 Kochen</button>`;
       if(r){
-        h+=`<span class="stepper" title="Extra-Portionen für die Mittagsbox"><button data-a="box" data-d="${d}" data-n="-1">−</button><span>🍱 ${x.boxes||0}</span><button data-a="box" data-d="${d}" data-n="1">+</button></span>`;
+        h+=`<button class="mini ${totalOf(x)!==BASE?"on":""}" data-a="mengen" data-d="${d}" title="Personen, Mittagsboxen, Vorrat">${mengenText(x)}</button>`;
         if(r.opt)h+=`<button class="mini ${x.opt?"on":""}" data-a="opt" data-d="${d}">${esc(r.opt.l)}</button>`;
         h+=`<button class="mini ${x.lock?"on":""}" data-a="lock" data-d="${d}" title="Beim Neu-Mischen behalten">🔒</button><button class="mini" data-a="open" data-k="${esc(r.key)}">Rezept</button><button class="mini" data-a="clear" data-d="${d}" title="Gericht entfernen">✕</button>`;
       }
       h+=`</div></div>`;
     }
   }
-  h+=`<p class="tiny muted" style="margin:6px 4px 0">🍱 = Extra-Portion für die Mittagsbox am nächsten Tag. 🔒 = bleibt beim Neu-Mischen.</p>`;
+  h+=`<p class="tiny muted" style="margin:6px 4px 0">👥 = Personen am Tisch, 🍱 = Mittagsbox für den nächsten Tag, ❄️ = Portionen zum Einfrieren oder für später. Antippen zum Ändern, der Einkaufszettel rechnet mit. 🔒 = bleibt beim Neu-Mischen.</p>`;
   return h;
 }
 
@@ -517,16 +521,17 @@ function vEinkauf(){
 
 function vPrep(){
   const ws=S.ws,w=week(ws),P=buildPrep(ws);let h=weekBar()+banner();
-  const boxes=[];for(let d=0;d<7;d++){const x=w.days[d];if(x.cook&&x.r&&x.boxes&&BYKEY[x.r])boxes.push({d,n:x.boxes,r:BYKEY[x.r]});}
+  const boxes=[];for(let d=0;d<7;d++){const x=w.days[d];if(x.cook&&x.r&&(x.boxes||x.frz)&&BYKEY[x.r])boxes.push({d,n:x.boxes||0,f:x.frz||0,r:BYKEY[x.r]});}
   if(!P.sunday.length&&!P.later.length&&!P.eve.length&&!boxes.length)return h+`<div class="card"><p>Für diese Woche gibt es noch nichts vorzubereiten. Sobald Gerichte geplant sind, erscheint hier der Sonntags-Plan.</p></div>`;
   const doneN=P.sunday.filter(e=>w.prep[e.key]&&w.prep[e.key].v).length;
   h+=`<div class="card"><div class="row"><div class="grow"><h2>🔪 Sonntag, ${dshort(addDays(ws,-1))}</h2><p class="small muted">${P.sunday.length} Schritte · ca. ${P.total} Min</p></div><span class="pill">${doneN}/${P.sunday.length}</span></div><div class="progress"><i style="width:${P.sunday.length?Math.round(doneN/P.sunday.length*100):0}%"></i></div></div>`;
   if(P.sunday.length){h+=`<div class="sec"><div class="card" style="padding:4px 12px">`;
     for(const e of P.sunday){const on=w.prep[e.key]&&w.prep[e.key].v;const ds=e.items.map(it=>DAYS[it.d]).join(" + ");
-      h+=`<div class="item ${on?"done":""}"><button class="check ${on?"on":""}" data-a="prep" data-k="${esc(e.key)}">${on?"✓":""}</button><div class="it"><b>${esc(e.t)}</b><span class="tiny muted">für ${ds}${e.items.length>1?" · doppelte Menge":""} · ${e.items.map(it=>esc(it.r.n)).filter((v,i,a)=>a.indexOf(v)===i).join(", ")} · hält ${e.h} Tage</span></div><span class="q">${e.mm}′</span></div>`;}
+      h+=`<div class="item ${on?"done":""}"><button class="check ${on?"on":""}" data-a="prep" data-k="${esc(e.key)}">${on?"✓":""}</button><div class="it"><b>${esc(e.t)}</b><span class="tiny muted">für ${ds}${(()=>{const m=e.items.reduce((a,it)=>a+totalOf(w.days[it.d]),0)/BASE;return m>1.05?" · "+fmtNum(Math.round(m*2)/2)+"-fache Menge":"";})()} · ${e.items.map(it=>esc(it.r.n)).filter((v,i,a)=>a.indexOf(v)===i).join(", ")} · hält ${e.h} Tage</span></div><span class="q">${e.mm}′</span></div>`;}
     h+=`</div></div>`;}
-  if(boxes.length){h+=`<div class="sec"><h2>🍱 Mittagsboxen</h2><div class="card" style="padding:4px 12px">`;
-    boxes.forEach(b=>{h+=`<div class="item"><div class="emo" style="width:36px;height:36px;font-size:1.2rem">${b.r.e}</div><div class="it"><b>${esc(b.r.n)}</b><span class="tiny muted">${DAYS[b.d]} abends ${b.n} Portion${b.n>1?"en":""} mehr kochen → Box für ${DAYS[(b.d+1)%7]} mittags</span></div></div>`;});
+  if(boxes.length){h+=`<div class="sec"><h2>🍱 Boxen & Vorrat</h2><div class="card" style="padding:4px 12px">`;
+    boxes.forEach(b=>{const t=[];if(b.n)t.push(`${b.n} Portion${b.n>1?"en":""} als Box für ${DAYS[(b.d+1)%7]} mittags`);if(b.f)t.push(`${b.f} Portion${b.f>1?"en":""} für später ❄️`);
+      h+=`<div class="item"><div class="emo" style="width:36px;height:36px;font-size:1.2rem">${b.r.e}</div><div class="it"><b>${esc(b.r.n)}</b><span class="tiny muted">${DAYS[b.d]} abends mehr kochen: ${t.join(", ")}</span></div></div>`;});
     h+=`</div></div>`;}
   if(P.later.length||P.eve.length){h+=`<div class="sec"><h2>📅 Unter der Woche</h2><div class="card" style="padding:4px 12px">`;
     for(const e of P.eve.concat(P.later)){const on=w.prep[e.key]&&w.prep[e.key].v;
@@ -543,15 +548,16 @@ function vHeute(){
     const next=[1,2,3,4,5,6].map(i=>d+i).filter(i=>i<7).find(i=>w.days[i].cook&&w.days[i].r&&BYKEY[w.days[i].r]);
     h+=`<div class="hero"><div class="big">🧺</div><h2>${x&&x.cook?"Heute ist noch nichts geplant":"Heute wird nicht gekocht"}</h2><p class="muted small" style="margin-top:6px">${next!=null?"Als Nächstes: "+DAYL[next]+" – "+esc((BYKEY[w.days[next].r]||{n:"?"}).n):"Zeit, die nächste Woche zu planen?"}</p><div class="row" style="justify-content:center;margin-top:14px"><button class="btn" data-a="gotoweek" data-ws="${ws}">Woche ansehen</button></div></div>`;
   }else{
-    const f=(BASE+(x.boxes||0))/BASE,P=buildPrep(ws),prepToday=P.sunday.filter(e=>e.items.some(it=>it.d===d)),laterToday=P.later.concat(P.eve).filter(e=>e.d===d);
-    h+=`<div class="hero"><div class="big">${r.e}</div><h2>${esc(r.n)}</h2><div class="row" style="justify-content:center;margin-top:8px">${catPill(r.c)}<span class="pill">⏱ ${r.min} Min</span>${kcalPill(r,true)}${x.boxes?`<span class="pill box">🍱 +${x.boxes} Box</span>`:""}${x.philip?'<span class="pill star">⭐ Philips Wahl</span>':""}</div>${showKcal()&&x.opt&&kcal(r).opt?`<p class="tiny muted" style="margin-top:6px">${esc(r.opt.l)}: +${kcal(r).opt} kcal je Portion</p>`:""}</div>`;
+    const f=totalOf(x)/BASE,P=buildPrep(ws),prepToday=P.sunday.filter(e=>e.items.some(it=>it.d===d)),laterToday=P.later.concat(P.eve).filter(e=>e.d===d);
+    h+=`<div class="hero"><div class="big">${r.e}</div><h2>${esc(r.n)}</h2><div class="row" style="justify-content:center;margin-top:8px">${catPill(r.c)}<span class="pill">⏱ ${r.min} Min</span>${kcalPill(r,true)}${persOf(x)!==BASE?`<span class="pill">👥 ${persOf(x)} Personen</span>`:""}${x.boxes?`<span class="pill box">🍱 +${x.boxes} Box</span>`:""}${x.frz?`<span class="pill">❄️ +${x.frz} für später</span>`:""}${x.philip?'<span class="pill star">⭐ Philips Wahl</span>':""}</div>${showKcal()&&x.opt&&kcal(r).opt?`<p class="tiny muted" style="margin-top:6px">${esc(r.opt.l)}: +${kcal(r).opt} kcal je Portion</p>`:""}</div>`;
     if(prepToday.length||laterToday.length){h+=`<div class="sec"><h2>✅ Schon vorbereitet?</h2><div class="card" style="padding:4px 12px">`;
       for(const e of prepToday.concat(laterToday)){const on=w.prep[e.key]&&w.prep[e.key].v;h+=`<div class="item ${on?"done":""}"><button class="check ${on?"on":""}" data-a="prep" data-k="${esc(e.key)}" data-ws="${ws}">${on?"✓":""}</button><div class="it"><b>${esc(e.t)}</b></div></div>`;}
       h+=`</div></div>`;}
     if(r.ph)h+=`<div class="sec"><div class="philip"><div class="ic">🧑‍🍳</div><div class="grow"><b>Philips Job heute</b><p class="small">${esc(r.ph)}</p></div><button class="mini ${x.helped?"on":""}" data-a="helped" data-d="${d}">${x.helped?"Erledigt ✓":"Erledigt?"}</button></div><p class="tiny muted" style="margin:6px 4px">Kochmützen bisher: ${"🧑‍🍳".repeat(Math.min(helpedCount(),10))||"noch keine"}${helpedCount()>10?" +"+(helpedCount()-10):""}</p></div>`;
-    h+=`<div class="sec"><h2>🧾 Zutaten${f!==1?` <span class="pill">für ${BASE+(x.boxes||0)} Portionen</span>`:""}</h2><div class="card" style="padding:6px 14px">${r.zz.map(z=>`<div class="zl"><span>${esc(z.n)}</span><span class="muted">${esc(z.q!=null?fmtQ(z.q*f,z.u):"")}</span></div>`).join("")}${x.opt?r.optz.map(z=>`<div class="zl"><span>${esc(z.n)} <span class="tiny muted">(für 2)</span></span><span class="muted">${esc(fmtQ(z.q,z.u))}</span></div>`).join(""):""}</div></div>`;
+    h+=`<div class="sec"><h2>🧾 Zutaten${f!==1?` <span class="pill">für ${totalOf(x)} Portionen</span>`:""}</h2><div class="card" style="padding:6px 14px">${r.zz.map(z=>`<div class="zl"><span>${esc(z.n)}</span><span class="muted">${esc(z.q!=null?fmtQ(z.q*f,z.u):"")}</span></div>`).join("")}${x.opt?r.optz.map(z=>`<div class="zl"><span>${esc(z.n)} <span class="tiny muted">(für 2)</span></span><span class="muted">${esc(fmtQ(z.q,z.u))}</span></div>`).join(""):""}</div></div>`;
     h+=`<div class="sec"><h2>👩‍🍳 So geht's</h2><div class="card" style="padding:6px 14px"><ol class="steps">${r.s.map(s=>`<li><span>${esc(s)}</span></li>`).join("")}</ol></div></div>`;
     if(x.boxes)h+=`<div class="sec"><div class="banner"><span>🍱</span><span>Vor dem Servieren ${x.boxes} Portion${x.boxes>1?"en":""} in die Box${x.boxes>1?"en":""} füllen – für morgen Mittag.</span></div></div>`;
+    if(x.frz)h+=`<div class="sec"><div class="banner"><span>❄️</span><span>${x.frz} Portion${x.frz>1?"en":""} vor dem Servieren beiseitestellen: abkühlen lassen, in Dosen füllen, mit Datum beschriften und einfrieren – oder für eine andere Variante in den Kühlschrank.</span></div></div>`;
     h+=`<div class="sec card" style="text-align:center"><b>Wie war's?</b>${rateBtns(r.key)}${ratedBy(r.key)}</div>`;
   }
   return h;
@@ -570,7 +576,7 @@ function vRezepte(){
   h+=`<input class="inp" id="q" placeholder="Suchen: Gericht oder Zutat …" value="${esc(S.q)}" autocomplete="off" style="margin-bottom:8px">`;
   h+=`<div class="chips">${F.map(f=>`<button class="chip ${S.filter===f[0]?"on":""}" data-a="filter" data-k="${f[0]}">${f[1]}</button>`).join("")}</div>`;
   h+=`<div class="card rlist" id="rlist" style="padding:4px 12px">${rs.map(r=>{const sc=scoreOf(r.key);return`<button class="r" data-a="open" data-k="${esc(r.key)}"><div class="emo">${r.e||"🍽️"}</div><div class="grow"><b>${esc(r.n)}</b><div class="tiny muted" style="display:flex;gap:6px;flex-wrap:wrap;margin-top:2px">${catPill(r.c)}<span>⏱ ${r.min}′</span>${kcalPill(r)}${r.box?"<span>🍱</span>":""}${r.custom?"<span>✍️ eigenes</span>":""}${sc?`<span>${sc>0?"👍":"👎"} ${Math.abs(sc)}</span>`:""}</div></div></button>`;}).join("")||'<p class="muted small" style="padding:12px 0">Nichts gefunden.</p>'}</div>`;
-  h+=`<p class="tiny muted" style="margin:8px 4px">${ALL.length} Gerichte · Mengen für ${BASE} Portionen${showKcal()?" · Kalorien ungefähr, je Portion = ein Drittel des Rezepts":""}</p>`;
+  h+=`<p class="tiny muted" style="margin:8px 4px">${ALL.length} Gerichte · Mengen für ${BASE} Portionen${showKcal()?" · Kalorien ungefähr, je eine Portion = eine Person":""}</p>`;
   return h;
 }
 
@@ -610,8 +616,8 @@ function sheetHTML(){
     b=`<div class="sh"><h2 class="grow">${r.e} ${esc(r.n)}</h2><button class="iconbtn" data-a="close">✕</button></div>
       <div class="row">${catPill(r.c)}<span class="pill">⏱ ${r.min} Min</span>${kcalPill(r,true)}${r.box?'<span class="pill box">🍱 Box-tauglich</span>':""}${r.k?'<span class="pill star">⭐ Kinderliebling</span>':""}${r.custom?'<span class="pill">✍️ eigenes</span>':""}</div>
       <div class="sec"><h3 style="margin-bottom:6px">In die Woche (${weekLabel(S.ws).replace(/<[^>]+>/g," ").trim().split("KW")[0].trim()})</h3><div class="chips">${[...Array(7).keys()].map(d=>`<button class="chip ${inWeek.includes(d)?"on":""}" data-a="plan" data-k="${esc(r.key)}" data-d="${d}">${DAYS[d]}</button>`).join("")}</div></div>
-      <div class="sec"><h3 style="margin-bottom:6px">Zutaten für ${BASE} Portionen</h3><div class="card" style="padding:6px 14px">${r.zz.map(z=>`<div class="zl"><span>${esc(z.n)}</span><span class="muted">${esc(z.q!=null?fmtQ(z.q,z.u):"")}</span></div>`).join("")}</div>${r.opt?`<p class="tiny muted" style="margin:6px 4px">${esc(r.opt.l)}: ${r.optz.map(z=>esc(fmtQ(z.q,z.u)+" "+z.n)).join(", ")}${showKcal()&&kcal(r).opt?` (+${kcal(r).opt} kcal je Portion)`:""}</p>`:""}
-      ${showKcal()?`<p class="tiny muted" style="margin:6px 4px">Kalorien sind eine Einschätzung aus den Zutaten (etwa ±15 %), Portion = ein Drittel des Rezepts.${kcal(r).miss.length?" Ohne Wert: "+esc(kcal(r).miss.join(", "))+".":""}</p>`:""}</div>
+      <div class="sec"><div class="row" style="margin-bottom:6px;flex-wrap:nowrap"><h3 class="grow">Zutaten</h3><span class="stepper"><button data-a="rpers" data-n="-1" aria-label="weniger">−</button><span style="padding:0 6px">für ${s.p||BASE} Pers.</span><button data-a="rpers" data-n="1" aria-label="mehr">+</button></span></div><div class="card" style="padding:6px 14px">${r.zz.map(z=>`<div class="zl"><span>${esc(z.n)}</span><span class="muted">${esc(z.q!=null?fmtQ(z.q*(s.p||BASE)/BASE,z.u):"")}</span></div>`).join("")}</div>${r.opt?`<p class="tiny muted" style="margin:6px 4px">${esc(r.opt.l)}: ${r.optz.map(z=>esc(fmtQ(z.q,z.u)+" "+z.n)).join(", ")}${showKcal()&&kcal(r).opt?` (+${kcal(r).opt} kcal je Portion)`:""}</p>`:""}
+      ${showKcal()?`<p class="tiny muted" style="margin:6px 4px">Kalorien sind eine Einschätzung aus den Zutaten (etwa ±15 %), eine Portion = eine Person.${kcal(r).miss.length?" Ohne Wert: "+esc(kcal(r).miss.join(", "))+".":""}</p>`:""}</div>
       ${r.p.length?`<div class="sec"><h3 style="margin-bottom:6px">🔪 Am Sonntag vorbereiten</h3><div class="card" style="padding:6px 14px">${r.p.map(p=>`<div class="zl"><span>${esc(p.t)}</span><span class="muted tiny">${p.m}′ · hält ${p.h} T.</span></div>`).join("")}</div></div>`:""}
       <div class="sec"><h3 style="margin-bottom:6px">👩‍🍳 So geht's</h3><div class="card" style="padding:6px 14px"><ol class="steps">${r.s.map(x=>`<li><span>${esc(x)}</span></li>`).join("")}</ol></div></div>
       ${r.ph?`<div class="sec philip"><div class="ic">🧑‍🍳</div><div><b>Philips Job</b><p class="small">${esc(r.ph)}</p></div></div>`:""}
@@ -643,6 +649,19 @@ function sheetHTML(){
       <label class="f">Philips Job (optional)</label><input class="inp" name="ph" value="${esc(v.ph)}" placeholder="z. B. Gemüse waschen">
       <button class="btn block" style="margin-top:16px">Speichern</button>
     </form>`;
+  }
+  else if(s.type==="mengen"){
+    const x=week(s.ws).days[s.d],r=x.r&&BYKEY[x.r];
+    const row=(fld,ic,lbl,sub,val)=>`<div class="item"><div class="it"><b>${ic} ${lbl}</b><span class="tiny muted">${sub}</span></div><span class="stepper"><button data-a="mstep" data-f="${fld}" data-n="-1" aria-label="weniger">−</button><span style="min-width:28px;text-align:center;display:inline-block;font-size:.95rem">${val}</span><button data-a="mstep" data-f="${fld}" data-n="1" aria-label="mehr">+</button></span></div>`;
+    b=`<div class="sh"><h2>${DAYL[s.d]}: Wie viel kochen?</h2><button class="iconbtn" data-a="close">✕</button></div>
+      ${r?`<p class="small muted" style="margin:-4px 2px 10px">${r.e} ${esc(r.n)}</p>`:""}
+      <div class="card" style="padding:4px 12px">
+        ${row("pers","👥","Personen am Tisch","z. B. mehr, wenn Gäste kommen",persOf(x))}
+        ${row("boxes","🍱","Mittagsboxen","für den nächsten Tag",x.boxes||0)}
+        ${row("frz","❄️","Für später","zum Einfrieren oder für eine andere Variante",x.frz||0)}
+      </div>
+      <div class="banner" style="margin-top:12px"><span>🧮</span><span class="small">Gekocht werden <b>${totalOf(x)} Portionen</b> – Einkaufszettel und Rezept rechnen das automatisch hoch${r&&r.opt&&x.opt?". Der Zusatz „"+esc(r.opt.l)+"“ bleibt für 2":""}.</span></div>
+      ${totalOf(x)!==BASE?`<button class="btn ghost block" style="margin-top:10px" data-a="mreset">Zurück auf ${BASE} Personen</button>`:""}`;
   }
   else if(s.type==="text"){
     b=`<div class="sh"><h2>Einkaufszettel als Text</h2><button class="iconbtn" data-a="close">✕</button></div><textarea class="inp" id="listtext" rows="16" readonly>${esc(s.t)}</textarea><button class="btn block" style="margin-top:10px" data-a="copytext">Kopieren</button>`;
@@ -718,10 +737,14 @@ document.addEventListener("click",e=>{
     case"pick":S.sheet={type:"pick",d};render();break;
     case"pickf":S.sheet.f=k;keepSheetScroll(render);break;
     case"choose":setDay(S.sheet.d,{r:k,opt:false,philip:false});S.sheet=null;render();break;
-    case"clear":setDay(d,{r:null,lock:false,philip:false,opt:false,boxes:0});render();break;
+    case"clear":setDay(d,{r:null,lock:false,philip:false,opt:false,boxes:0,frz:0,pers:BASE});render();break;
     case"lock":setDay(d,{lock:!week().days[d].lock});render();break;
     case"opt":setDay(d,{opt:!week().days[d].opt});render();break;
-    case"box":{const x=week().days[d];setDay(d,{boxes:Math.max(0,Math.min(3,(x.boxes||0)+ +b.dataset.n))});render();break;}
+    case"mengen":S.sheet={type:"mengen",d,ws:S.ws};render();break;
+    case"mstep":{const ws=S.sheet.ws,dd=S.sheet.d,x=week(ws).days[dd],fld=b.dataset.f,lim={pers:[1,30],boxes:[0,6],frz:[0,30]}[fld];
+      const cur=fld==="pers"?persOf(x):(x[fld]||0);setDay(dd,{[fld]:Math.max(lim[0],Math.min(lim[1],cur+ +b.dataset.n))},ws);keepSheetScroll(render);break;}
+    case"mreset":setDay(S.sheet.d,{pers:BASE,boxes:0,frz:0},S.sheet.ws);keepSheetScroll(render);break;
+    case"rpers":S.sheet.p=Math.max(1,Math.min(30,(S.sheet.p||BASE)+ +b.dataset.n));keepSheetScroll(render);break;
     case"suggest":suggestWeek();render();break;
     case"reshuffle":reshuffle();render();break;
     case"philip":S.sheet={type:"philip"};render();break;

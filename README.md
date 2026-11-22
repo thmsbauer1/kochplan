@@ -15,7 +15,7 @@ Läuft unter `https://thmsbauer1.github.io/kochplan/`. Anmeldung mit dem eigenen
 
 Jeder Kochtag bekommt das Gericht mit der besten Passung: gemeinsame frische Zutaten mit dem Rest der Woche, Mischung (gut die Hälfte vegetarisch, etwa ein Drittel Fisch/Garnelen, höchstens einmal Geflügel), verschiedene Arten (nicht zwei Currys), unter der Woche höchstens 40 Minuten, keine Gerichte der letzten zwei Wochen, eure Bewertungen. Gerichte mit zwei oder mehr 👎 werden nicht mehr vorgeschlagen.
 
-- **🍱 Mittagsbox:** +1 Portion am Abend, Einkaufsmengen werden mit hochgerechnet.
+- **Wie viel kochen (je Kochtag):** 👥 Personen am Tisch (z. B. Gäste), 🍱 Mittagsboxen für den nächsten Tag, ❄️ Portionen für später (einfrieren oder für eine andere Variante). Einkaufszettel, Vorbereiten und Heute rechnen mit; in jedem Rezept lässt sich die Personenzahl zum Hochrechnen einstellen.
 - **„+ Hähnchen für 2“:** einige vegetarische Gerichte haben einen Zusatz für die Fleischesser.
 
 ## Dateien
