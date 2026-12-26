@@ -22,6 +22,7 @@ Jeder Kochtag bekommt das Gericht mit der besten Passung: gemeinsame frische Zut
 
 - `index.html` – die App
 - `rezepte.js` – Grundstock (45 Gerichte, Mengen für 3 Portionen). Format steht oben in der Datei.
+- `thermomix.js` – Eignung und TM7-Schritte für die 45 Grundstock-Gerichte. Format steht oben in der Datei.
 - `naehrwerte.js` – ungefähre kcal je 100 g der Zutaten. Daraus rechnet die App kcal je Portion und je 100 g fertiges Gericht (Einschätzung, etwa ±15 %). Eltern sehen die Kalorien, Philip nicht.
 - `familie-sync.js` – Anmeldung, in allen Repos gleich
 
@@ -44,6 +45,17 @@ Unter Rezepte → „📷 Foto“ (oder im Formular „Eigenes Rezept“): bis z
 Die Edge Function `rezept-foto` (Quelltext in `supabase/functions/rezept-foto/`) liest die Fotos mit Claude, rechnet auf 3 Portionen um und liefert Abteilung, ungefähre kcal und Eiweiß je Zutat, erkennt Sammlung, Quelle (Buch/Seite) und bei Gebäck die Stückzahl. Mit `ziel` statt Fotos schreibt sie Varianten.
 Das Formular wird vorausgefüllt und erst nach dem Prüfen gespeichert. Nur für angemeldete Familienmitglieder, höchstens 100 erfolgreiche Lesungen am Tag je Person (Schutz gegen Dauerschleifen).
 Nutzt das Secret `ANTHROPIC_API_KEY` im Familienspeicher (derselbe Schlüssel wie der Rechtschreib-Tie-Break).
+
+## Thermomix (TM7)
+
+Jedes Rezept kann eine Einstufung haben: **komplett** (Hauptgericht samt Soße gart im Thermomix, Reis oder Nudeln dürfen nebenbei garen), **teilweise** (z. B. Teig, Soße, Reis) oder **nicht geeignet**, dazu eine kurze Begründung.
+Filter gibt es unter Rezepte und in der Gerichtsauswahl. Im Rezept und unter „Heute“ schaltet man zwischen „Klassisch“ und „🌀 Thermomix“ um.
+
+- Grundstock: Daten in `thermomix.js`. Eigene Rezepte: Feld `tm` in `meal_recipes.data` (`v`, `g`, `min`, `s`, `h`).
+- Schritte sind Text mit Einstellungen in Klammern: `Zwiebel zerkleinern [5 Sek / Stufe 5]`. Unter „Bearbeiten“ lassen sie sich anpassen.
+- „Thermomix-Fassung erstellen“ (Eltern, eigene Rezepte): Die Edge Function `rezept-foto` mit `ziel: "thermomix"` schreibt die Schritte um. Die Gerätegrenzen aus der Gebrauchsanleitung stehen in der Anweisung, Temperatur und Stufe werden im Code zusätzlich begrenzt. Zählt zum selben Tageslimit.
+- Neue Rezepte aus Fotos und Varianten bekommen die Einstufung automatisch, die Schritte auf Knopfdruck.
+- Die Einstellungen sind Vorschläge und nicht am Gerät getestet.
 
 ## Familienspeicher (Supabase)
 

@@ -19,13 +19,13 @@
 :root{
   --bg:#fbf6ee;--card:#fff;--ink:#2b2219;--muted:#7a6b5b;--line:#eadfce;--soft:#f4ebdd;
   --tomato:#d4552f;--tomato-soft:#fbe3d9;--herb:#3d8b57;--herb-soft:#e0f0e4;
-  --sea:#2c78a8;--sea-soft:#ddebf5;--corn:#b97d12;--corn-soft:#f8ead0;
+  --sea:#2c78a8;--sea-soft:#ddebf5;--corn:#b97d12;--corn-soft:#f8ead0;--tm:#1d7a74;--tm-soft:#d9efec;
   --tab:62px;
 }
 @media (prefers-color-scheme:dark){:root{
   --bg:#1b1611;--card:#26201a;--ink:#f3ebe1;--muted:#b6a693;--line:#3b3229;--soft:#2f2821;
   --tomato:#ff8a63;--tomato-soft:#46271d;--herb:#7cc792;--herb-soft:#1f3527;
-  --sea:#7fb8e0;--sea-soft:#1c2e3c;--corn:#e2b357;--corn-soft:#3b2f18;}}
+  --sea:#7fb8e0;--sea-soft:#1c2e3c;--corn:#e2b357;--corn-soft:#3b2f18;--tm:#74cdc4;--tm-soft:#16332f;}}
 *{box-sizing:border-box}
 html{-webkit-text-size-adjust:100%}
 body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.45 Nunito,-apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,Arial,sans-serif;padding-bottom:calc(var(--tab) + env(safe-area-inset-bottom) + 20px)}
@@ -76,6 +76,7 @@ header.top{padding:calc(env(safe-area-inset-top) + 14px) 0 8px;display:flex;alig
 .pill.star{background:var(--corn-soft);color:var(--corn)}
 .pill.box{background:var(--tomato-soft);color:var(--tomato)}
 .pill.kc{background:var(--soft);color:var(--ink)}
+.pill.tm{background:var(--tm-soft);color:var(--tm)}
 .banner{background:var(--corn-soft);color:var(--ink);border-radius:14px;padding:10px 12px;font-size:.88rem;display:flex;gap:10px;align-items:center}
 .banner.err{background:var(--tomato-soft)}
 .summary{display:flex;gap:6px;flex-wrap:wrap;margin:2px 0 10px}
@@ -140,6 +141,14 @@ ol.steps li::before{content:counter(s);flex:none;width:24px;height:24px;border-r
 .philip{background:linear-gradient(135deg,var(--corn-soft),var(--tomato-soft));border-radius:16px;padding:14px;display:flex;gap:12px;align-items:center}
 .philip .ic{font-size:2rem}
 
+/* Thermomix */
+.seg{display:flex;background:var(--soft);border-radius:12px;padding:3px;margin-bottom:8px}
+.seg button{flex:1;border:0;background:transparent;border-radius:10px;padding:9px 8px;font-weight:800;font-size:.9rem;color:var(--muted)}
+.seg button.on{background:var(--ink);color:var(--bg)}
+.tmset{display:flex;flex-wrap:wrap;gap:6px;margin-top:6px}
+.tmset span{background:var(--tm-soft);color:var(--tm);border-radius:9px;padding:4px 10px;font-weight:800;font-size:.95rem;white-space:nowrap}
+ol.steps.tm li.on::before{background:var(--tm-soft);color:var(--tm)}
+
 /* Rezepte */
 .rlist .r{display:flex;gap:10px;align-items:center;padding:9px 0;border-top:1px solid var(--line);width:100%;background:transparent;border-left:0;border-right:0;border-bottom:0;text-align:left}
 .rlist .r:first-child{border-top:0}
@@ -177,6 +186,7 @@ nav.tabs .badge{position:absolute;top:6px;left:calc(50% + 8px);background:var(--
 <div id="app"></div>
 <script src="familie-sync.js"></script>
 <script src="rezepte.js"></script>
+<script src="thermomix.js"></script>
 <script src="naehrwerte.js"></script>
 <script>
 "use strict";
@@ -257,8 +267,41 @@ function norm(r,custom){
   const p=(r.p||[]).map(x=>Array.isArray(x)?{k:x[0],t:x[1],m:x[2]||10,h:x[3]||3}:x);
   return Object.assign({},r,{key:custom?"c:"+r.id:r.id,custom:!!custom,zz:(r.z||[]).map(parseZ),optz:r.opt&&r.opt.z?r.opt.z.map(parseZ):[],p,s:r.s||[],nw:r.nw||{}});
 }
-const STARTER=(window.REZEPTE||[]).map(r=>norm(r,false));
+const STARTER=(window.REZEPTE||[]).map(r=>norm(Object.assign({},r,(window.THERMOMIX||{})[r.id]?{tm:window.THERMOMIX[r.id]}:{}),false));
 STARTER.forEach(r=>r.zz.forEach(z=>{DEPT_DICT[z.n.toLowerCase()]=z.d;}));
+/* ---------- Thermomix (TM7) ----------
+   r.tm = {v:"voll|teil|nein", g:Begründung, min, s:["Schritt [5 Min / 100 °C / Linkslauf / Stufe 1]"], h:Hinweis} – Format siehe thermomix.js */
+const TMV={voll:["🌀 Thermomix komplett","komplett"],teil:["🌀 Thermomix teilweise","teilweise"],nein:["Ohne Thermomix","nicht geeignet"]};
+const tmOf=r=>r&&r.tm&&TMV[r.tm.v]?r.tm:null;
+const tmGeht=r=>{const t=tmOf(r);return!!t&&t.v!=="nein";};
+const tmSteps=r=>{const t=tmOf(r);return t&&t.v!=="nein"&&Array.isArray(t.s)&&t.s.length?t.s:null;};
+const tmMini=r=>tmGeht(r)?`<span class="pill tm">🌀 TM7 ${TMV[r.tm.v][1]}</span>`:"";
+const tmSplit=s=>{const m=String(s).match(/^(.*?)\s*\[([^\[\]]+)\]\s*$/s);return m?{t:m[1],e:m[2].split(/\s+\/\s+/).map(x=>x.trim()).filter(Boolean)}:{t:String(s),e:[]};};
+const tmIcon=e=>/^[\d.,–-]+\s*(sek|min|std)/i.test(e)?"⏱️ ":/°c|varoma/i.test(e)?"🌡️ ":/linkslauf/i.test(e)?"↺ ":/^(stufe|sanft|turbo)/i.test(e)?"⚙️ ":"🌀 ";
+function tmStepsHTML(r,fac){const t=r.tm;
+  return`<div class="card" style="padding:6px 14px"><ol class="steps tm">${tmSteps(r).map(s=>{const x=tmSplit(s);return`<li class="${x.e.length?"on":""}"><span>${esc(x.t)}${x.e.length?`<span class="tmset">${x.e.map(e=>`<span>${tmIcon(e)}${esc(e)}</span>`).join("")}</span>`:""}</span></li>`;}).join("")}</ol></div>
+    ${t.h?`<p class="small" style="margin:8px 4px 0">💡 ${esc(t.h)}</p>`:""}
+    ${fac>1.01?`<div class="banner" style="margin-top:8px"><span>⚖️</span><span class="small">Zeiten und Mengenangaben in den Schritten gelten für ${BASE} Portionen. Bei mehr dauert es länger, und der Mixtopf darf nur bis zur max-Markierung (2,2 l) gefüllt sein – sonst in zwei Durchgängen kochen.</span></div>`:""}
+    <p class="tiny muted" style="margin:6px 4px 0">${t.min?`Mit Thermomix etwa ${t.min} Minuten insgesamt. `:""}Einstellungen für den TM7, vorgeschlagen und noch nicht getestet – beim ersten Mal dabeibleiben und nach Bedarf anpassen.</p>`;}
+/* „So geht's“ mit Umschalter klassisch / Thermomix (für Rezeptblatt und Heute) */
+function sogehtsHTML(r,fac,lvl){
+  const has=tmSteps(r),view=has&&S.tmView==="tm",H=lvl||"h3";
+  return`<div class="sec"><${H} style="margin-bottom:6px">👩‍🍳 So geht's</${H}>${has?`<div class="seg"><button class="${view?"":"on"}" data-a="tmview" data-k="std" aria-pressed="${!view}">Klassisch</button><button class="${view?"on":""}" data-a="tmview" data-k="tm" aria-pressed="${view}">🌀 Thermomix</button></div>`:""}
+    ${view?tmStepsHTML(r,fac):`<div class="card" style="padding:6px 14px"><ol class="steps">${r.s.map(x=>`<li><span>${esc(x)}</span></li>`).join("")}</ol></div>`}</div>`;
+}
+/* Kasten im Rezept: Eignung, Begründung, Fassung erstellen (nur Eltern, eigene Rezepte) */
+function tmBoxHTML(r,sh){
+  const t=tmOf(r),kid=isKid(),B=sh.tm||{};if(kid&&!t)return"";
+  const kann=!kid&&r.custom,hat=tmSteps(r);
+  let act="";
+  if(B.busy)act=`<p class="small" style="margin-top:8px">⏳ Claude schreibt die Thermomix-Fassung … das dauert etwa 20–40 Sekunden.</p>`;
+  else if(kann&&window.KP_PREVIEW)act=`<p class="tiny muted" style="margin-top:6px">Thermomix-Fassung erstellen geht in der richtigen App.</p>`;
+  else if(kann&&!online())act=`<p class="tiny muted" style="margin-top:6px">Für eine Thermomix-Fassung bitte unter ⚙️ anmelden.</p>`;
+  else if(kann)act=`<button class="btn sm ${hat||(t&&t.v==="nein")?"ghost":""} block" style="margin-top:10px" data-a="tmmake" data-k="${esc(r.key)}">🌀 ${hat?"Fassung neu erstellen":t&&t.v==="nein"?"Trotzdem prüfen lassen":"Thermomix-Fassung erstellen"}</button>${hat?`<p class="tiny muted" style="margin-top:4px">Einzelne Zeiten oder Stufen ändert ihr unter „✏️ Bearbeiten“.</p>`:""}`;
+  return`<div class="sec card"><div class="row"><b class="grow">🌀 Thermomix (TM7)</b><span class="pill ${tmGeht(r)?"tm":""}">${t?TMV[t.v][1]:"noch nicht geprüft"}</span></div>
+    ${t&&t.g?`<p class="small muted" style="margin-top:4px">${esc(t.g)}</p>`:""}
+    ${B.err?`<div class="banner err" style="margin-top:8px"><span>⚠️</span><span class="small">${esc(B.err)}</span></div>`:""}${act}</div>`;
+}
 /* ---------- Kalorien (Einschätzung) ---------- */
 const NW=window.NAEHRWERTE||{},NWR=window.NAEHRWERTE_REGELN||[];
 const UNIT_G={Stk:100,Dose:240,Bund:30,Zehe:4,Scheiben:30,Pck:10,Becher:200,Glas:300,Kopf:500,Handvoll:30,Prise:.5};
@@ -325,7 +368,7 @@ const S={
   custom:ls.get("kp-recipes",[]),        /* eigene Rezepte {id,data,archived,_pending} */
   ratings:ls.get("kp-ratings",[]),       /* {member_id,recipe_key,rating,_pending} */
   members:ls.get("kp-members",[]),
-  filter:"alle",q:"",hideDone:false,
+  filter:"alle",q:"",hideDone:false,tmView:ls.get("kp-tmview","std"),
   sheet:null,toast:null,sync:{busy:false,err:null,last:null},
   ui:{}
 };
@@ -546,7 +589,7 @@ function vWoche(){
     if(!x.cook)h+=`<div class="grow small muted">Kein Kochen geplant</div><button class="cookt" data-a="cook" data-d="${d}">+ kochen</button></div></div>`;
     else{
       if(r){const sh=sharedWith(r,weekShared(w,d));
-        h+=`<button class="dish" data-a="pick" data-d="${d}"><div class="emo">${r.e||"🍽️"}</div><div class="grow"><div class="nm">${esc(r.n)}</div><div class="mt">${catPill(r.c)}<span>⏱ ${r.min} Min</span>${kcalPill(r)}${x.philip?'<span class="pill star">⭐ Philips Wahl</span>':""}${x.lock?"<span>🔒</span>":""}</div>${sh.length?`<div class="share">🔗 teilt ${esc(sh.slice(0,3).map(nice).join(", "))}</div>`:""}</div></button>`;
+        h+=`<button class="dish" data-a="pick" data-d="${d}"><div class="emo">${r.e||"🍽️"}</div><div class="grow"><div class="nm">${esc(r.n)}</div><div class="mt">${catPill(r.c)}<span>⏱ ${r.min} Min</span>${kcalPill(r)}${tmMini(r)}${x.philip?'<span class="pill star">⭐ Philips Wahl</span>':""}${x.lock?"<span>🔒</span>":""}</div>${sh.length?`<div class="share">🔗 teilt ${esc(sh.slice(0,3).map(nice).join(", "))}</div>`:""}</div></button>`;
       }else h+=`<button class="empty" data-a="pick" data-d="${d}">＋ Gericht wählen</button>`;
       h+=`</div><div class="dctl"><button class="mini on" data-a="cook" data-d="${d}" title="Kochtag an/aus">🍳 Kochen</button>`;
       if(r){
@@ -630,13 +673,13 @@ function vHeute(){
     h+=`<div class="hero"><div class="big">🧺</div><h2>${x&&x.cook?"Heute ist noch nichts geplant":"Heute wird nicht gekocht"}</h2><p class="muted small" style="margin-top:6px">${next!=null?"Als Nächstes: "+DAYL[next]+" – "+esc((BYKEY[w.days[next].r]||{n:"?"}).n):"Zeit, die nächste Woche zu planen?"}</p><div class="row" style="justify-content:center;margin-top:14px"><button class="btn" data-a="gotoweek" data-ws="${ws}">Woche ansehen</button></div></div>`;
   }else{
     const f=totalOf(x)/BASE,P=buildPrep(ws),prepToday=P.sunday.filter(e=>e.items.some(it=>it.d===d)),laterToday=P.later.concat(P.eve).filter(e=>e.d===d);
-    h+=`<div class="hero"><div class="big">${r.e}</div><h2>${esc(r.n)}</h2><div class="row" style="justify-content:center;margin-top:8px">${catPill(r.c)}<span class="pill">⏱ ${r.min} Min</span>${kcalPill(r,true)}${persOf(x)!==BASE?`<span class="pill">👥 ${persOf(x)} Personen</span>`:""}${x.boxes?`<span class="pill box">🍱 +${x.boxes} Box</span>`:""}${x.frz?`<span class="pill">❄️ +${x.frz} für später</span>`:""}${x.philip?'<span class="pill star">⭐ Philips Wahl</span>':""}</div>${showKcal()&&x.opt&&kcal(r).opt?`<p class="tiny muted" style="margin-top:6px">${esc(r.opt.l)}: +${kcal(r).opt} kcal je Portion</p>`:""}</div>`;
+    h+=`<div class="hero"><div class="big">${r.e}</div><h2>${esc(r.n)}</h2><div class="row" style="justify-content:center;margin-top:8px">${catPill(r.c)}<span class="pill">⏱ ${r.min} Min</span>${kcalPill(r,true)}${tmMini(r)}${persOf(x)!==BASE?`<span class="pill">👥 ${persOf(x)} Personen</span>`:""}${x.boxes?`<span class="pill box">🍱 +${x.boxes} Box</span>`:""}${x.frz?`<span class="pill">❄️ +${x.frz} für später</span>`:""}${x.philip?'<span class="pill star">⭐ Philips Wahl</span>':""}</div>${showKcal()&&x.opt&&kcal(r).opt?`<p class="tiny muted" style="margin-top:6px">${esc(r.opt.l)}: +${kcal(r).opt} kcal je Portion</p>`:""}</div>`;
     if(prepToday.length||laterToday.length){h+=`<div class="sec"><h2>✅ Schon vorbereitet?</h2><div class="card" style="padding:4px 12px">`;
       for(const e of prepToday.concat(laterToday)){const on=w.prep[e.key]&&w.prep[e.key].v;h+=`<div class="item ${on?"done":""}"><button class="check ${on?"on":""}" data-a="prep" data-k="${esc(e.key)}" data-ws="${ws}">${on?"✓":""}</button><div class="it"><b>${esc(e.t)}</b></div></div>`;}
       h+=`</div></div>`;}
     if(r.ph)h+=`<div class="sec"><div class="philip"><div class="ic">🧑‍🍳</div><div class="grow"><b>Philips Job heute</b><p class="small">${esc(r.ph)}</p></div><button class="mini ${x.helped?"on":""}" data-a="helped" data-d="${d}">${x.helped?"Erledigt ✓":"Erledigt?"}</button></div><p class="tiny muted" style="margin:6px 4px">Kochmützen bisher: ${"🧑‍🍳".repeat(Math.min(helpedCount(),10))||"noch keine"}${helpedCount()>10?" +"+(helpedCount()-10):""}</p></div>`;
     h+=`<div class="sec"><h2>🧾 Zutaten${f!==1?` <span class="pill">für ${totalOf(x)} Portionen</span>`:""}</h2><div class="card" style="padding:6px 14px">${r.zz.map(z=>`<div class="zl"><span>${esc(z.n)}</span><span class="muted">${esc(z.q!=null?fmtQ(z.q*f,z.u):"")}</span></div>`).join("")}${x.opt?r.optz.map(z=>`<div class="zl"><span>${esc(z.n)} <span class="tiny muted">(für 2)</span></span><span class="muted">${esc(fmtQ(z.q,z.u))}</span></div>`).join(""):""}</div></div>`;
-    h+=`<div class="sec"><h2>👩‍🍳 So geht's</h2><div class="card" style="padding:6px 14px"><ol class="steps">${r.s.map(s=>`<li><span>${esc(s)}</span></li>`).join("")}</ol></div></div>`;
+    h+=sogehtsHTML(r,f,"h2");
     if(x.boxes)h+=`<div class="sec"><div class="banner"><span>🍱</span><span>Vor dem Servieren ${x.boxes} Portion${x.boxes>1?"en":""} in die Box${x.boxes>1?"en":""} füllen – für morgen Mittag.</span></div></div>`;
     if(x.frz)h+=`<div class="sec"><div class="banner"><span>❄️</span><span>${x.frz} Portion${x.frz>1?"en":""} vor dem Servieren beiseitestellen: abkühlen lassen, in Dosen füllen, mit Datum beschriften und einfrieren – oder für eine andere Variante in den Kühlschrank.</span></div></div>`;
     h+=`<div class="sec card" style="text-align:center"><b>Wie war's?</b>${rateBtns(r.key)}${ratedBy(r.key)}</div>`;
@@ -651,17 +694,17 @@ function vRezepte(){
   const cnt={};ALL.forEach(r=>{const k=smOf(r);cnt[k]=(cnt[k]||0)+1;});
   let rs=ALL.filter(r=>sm==="alle"||smOf(r)===sm);
   rs=rs.filter(r=>S.filter==="alle"||(S.filter==="eigene"?r.custom:S.filter==="box"?r.box:S.filter==="kind"?r.k:S.filter==="leicht"?isMeal(r)&&kcal(r).portion<=550:
-    S.filter==="protein"?isMeal(r)&&health(r).prot>=25:S.filter==="longevity"?isMeal(r)&&health(r).lon>=3:S.filter==="variante"?!!r.basis:S.filter==="aus"?!!r.nv:
+    S.filter==="protein"?isMeal(r)&&health(r).prot>=25:S.filter==="longevity"?isMeal(r)&&health(r).lon>=3:S.filter==="variante"?!!r.basis:S.filter==="aus"?!!r.nv:S.filter==="tmvoll"||S.filter==="tmteil"?!!tmOf(r)&&r.tm.v===S.filter.slice(2):
     ["reis","wok","tajine"].includes(S.filter)?(r.t||[]).includes(S.filter):r.c===S.filter));
   if(q)rs=rs.filter(r=>(r.n+" "+(r.q||"")+" "+SMN[smOf(r)][1]+" "+r.zz.map(z=>z.n).join(" ")).toLowerCase().includes(q));
   rs.sort((a,b)=>scoreOf(b.key)-scoreOf(a.key)||a.n.localeCompare(b.n,"de"));
-  const F=[["alle","Alle"],["veg","🥦 Vegetarisch"],["fisch","🐟 Fisch"],["gefluegel","🍗 Geflügel"],["fleisch","🥩 Fleisch"],["reis","🍚 Reis"],["wok","🥢 Wok"],["tajine","🏺 Tajine"],["box","🍱 Box-tauglich"],["kind","⭐ Kinderlieblinge"],["eigene","✍️ Eigene"],["variante","🌿 Varianten"],["aus","🚫 Nicht vorschlagen"]];
+  const F=[["alle","Alle"],["veg","🥦 Vegetarisch"],["fisch","🐟 Fisch"],["gefluegel","🍗 Geflügel"],["fleisch","🥩 Fleisch"],["reis","🍚 Reis"],["wok","🥢 Wok"],["tajine","🏺 Tajine"],["tmvoll","🌀 Thermomix komplett"],["tmteil","🌀 Thermomix teilweise"],["box","🍱 Box-tauglich"],["kind","⭐ Kinderlieblinge"],["eigene","✍️ Eigene"],["variante","🌿 Varianten"],["aus","🚫 Nicht vorschlagen"]];
   if(!kid)F.splice(1,0,["leicht","🪶 Leicht (bis 550 kcal)"],["protein","💪 Proteinreich (25 g+)"],["longevity","🌿 Longevity (3+ Punkte)"]);
   let h=`<div class="row" style="margin:4px 0 10px"><h1 class="grow">Rezepte</h1><button class="btn sm sec" data-a="fotorecipe" aria-label="Rezept aus Fotos">📷 Foto</button><button class="btn sm" data-a="newrecipe">＋ Eigenes</button></div>`+banner();
   h+=`<input class="inp" id="q" placeholder="Suchen: Gericht, Zutat oder Buch …" value="${esc(S.q)}" autocomplete="off" style="margin-bottom:8px">`;
   h+=`<div class="chips">${[["alle","Alle Sammlungen","📚"]].concat(SAMMLUNGEN.filter(x=>cnt[x[0]])).map(x=>`<button class="chip ${sm===x[0]?"on":""}" data-a="smfilter" data-k="${x[0]}">${x[2]} ${x[1]}${x[0]!=="alle"?` <span class="muted">${cnt[x[0]]}</span>`:""}</button>`).join("")}</div>`;
   h+=`<div class="chips">${F.map(f=>`<button class="chip ${S.filter===f[0]?"on":""}" data-a="filter" data-k="${f[0]}">${f[1]}</button>`).join("")}</div>`;
-  h+=`<div class="card rlist" id="rlist" style="padding:4px 12px">${rs.map(r=>{const sc=scoreOf(r.key),meal=isMeal(r),hh=!kid&&meal?health(r):null;return`<button class="r" data-a="open" data-k="${esc(r.key)}"><div class="emo">${r.e||"🍽️"}</div><div class="grow"><b>${esc(r.n)}</b><div class="tiny muted" style="display:flex;gap:6px;flex-wrap:wrap;margin-top:2px">${meal?catPill(r.c):`<span class="pill">${SMN[smOf(r)][2]} ${SMN[smOf(r)][1]}</span>`}<span>⏱ ${r.min}′</span>${kcalPill(r)}${hh&&hh.prot>=25?`<span>💪 ${hh.prot} g</span>`:""}${hh&&hh.lon>=3?`<span>🌿 ${hh.lon}/5</span>`:""}${r.box?"<span>🍱</span>":""}${r.nv?"<span>🚫</span>":""}${r.basis?"<span>🌿 Variante</span>":""}${sc?`<span>${sc>0?"👍":"👎"} ${Math.abs(sc)}</span>`:""}</div>${r.q?`<div class="tiny muted" style="margin-top:2px">📚 ${esc(r.q)}</div>`:""}</div></button>`;}).join("")||'<p class="muted small" style="padding:12px 0">Nichts gefunden.</p>'}</div>`;
+  h+=`<div class="card rlist" id="rlist" style="padding:4px 12px">${rs.map(r=>{const sc=scoreOf(r.key),meal=isMeal(r),hh=!kid&&meal?health(r):null;return`<button class="r" data-a="open" data-k="${esc(r.key)}"><div class="emo">${r.e||"🍽️"}</div><div class="grow"><b>${esc(r.n)}</b><div class="tiny muted" style="display:flex;gap:6px;flex-wrap:wrap;margin-top:2px">${meal?catPill(r.c):`<span class="pill">${SMN[smOf(r)][2]} ${SMN[smOf(r)][1]}</span>`}<span>⏱ ${r.min}′</span>${kcalPill(r)}${hh&&hh.prot>=25?`<span>💪 ${hh.prot} g</span>`:""}${hh&&hh.lon>=3?`<span>🌿 ${hh.lon}/5</span>`:""}${tmMini(r)}${r.box?"<span>🍱</span>":""}${r.nv?"<span>🚫</span>":""}${r.basis?"<span>🌿 Variante</span>":""}${sc?`<span>${sc>0?"👍":"👎"} ${Math.abs(sc)}</span>`:""}</div>${r.q?`<div class="tiny muted" style="margin-top:2px">📚 ${esc(r.q)}</div>`:""}</div></button>`;}).join("")||'<p class="muted small" style="padding:12px 0">Nichts gefunden.</p>'}</div>`;
   h+=`<p class="tiny muted" style="margin:8px 4px">${rs.length} von ${ALL.length} Rezepten · Hauptgerichte für ${BASE} Portionen${showKcal()?" · Kalorien und Eiweiß ungefähr, je eine Portion = eine Person":""}</p>`;
   return h;
 }
@@ -674,9 +717,9 @@ function sheetHTML(){
   const s=S.sheet;if(!s){lastSheet=null;return"";}let b="";
   if(s.type==="pick"){
     const w=week(),d=s.d,cur=w.days[d].r,recent=recentKeys(S.ws),used=new Set(Object.values(w.days).map(y=>y.r).filter(Boolean));
-    const F=[["alle","Alle"],["veg","🥦"],["fisch","🐟"],["gefluegel","🍗"],["reis","🍚 Reis"],["wok","🥢 Wok"],["tajine","🏺 Tajine"],["box","🍱"],["eigene","✍️"]];const f=s.f||"alle";
+    const F=[["alle","Alle"],["veg","🥦"],["fisch","🐟"],["gefluegel","🍗"],["reis","🍚 Reis"],["wok","🥢 Wok"],["tajine","🏺 Tajine"],["tm","🌀 Thermomix"],["box","🍱"],["eigene","✍️"]];const f=s.f||"alle";
     const pq=(s.q||"").trim().toLowerCase();
-    let rs=mealPool().filter(r=>f==="alle"||(f==="box"?r.box:f==="eigene"?r.custom:["reis","wok","tajine"].includes(f)?(r.t||[]).includes(f):r.c===f));
+    let rs=mealPool().filter(r=>f==="alle"||(f==="box"?r.box:f==="tm"?tmGeht(r):f==="eigene"?r.custom:["reis","wok","tajine"].includes(f)?(r.t||[]).includes(f):r.c===f));
     if(pq)rs=rs.filter(r=>(r.n+" "+r.zz.map(z=>z.n).join(" ")).toLowerCase().includes(pq));
     rs=rs.map(r=>({r,s:fitScore(r,w,d,{recent})-(used.has(r.key)&&r.key!==cur?3:0)})).sort((a,b)=>b.s-a.s);
     const shared=weekShared(w,d);
@@ -684,7 +727,7 @@ function sheetHTML(){
       <input class="inp" id="pq" type="search" placeholder="🔍 Gericht oder Zutat suchen …" value="${esc(s.q||"")}" autocomplete="off" enterkeyhint="search"></div>
       <div class="chips">${F.map(x=>`<button class="chip ${f===x[0]?"on":""}" data-a="pickf" data-k="${x[0]}">${x[1]} ${x[0]==="alle"?"":""}</button>`).join("")}</div>
       <p class="tiny muted" style="margin:2px 2px 8px">Oben steht, was am besten zur Woche passt (gemeinsame Zutaten, gute Mischung, eure Bewertungen).</p>`;
-    b+=`<div id="plist">`+(rs.length?"":`<p class="muted small" style="padding:10px 2px">Nichts gefunden${pq?" für „"+esc(s.q.trim())+"“":""}.</p>`)+rs.map(({r})=>{const sh=sharedWith(r,shared);return`<button class="pick ${r.key===cur?"cur":""}" data-a="choose" data-k="${esc(r.key)}"><div class="emo">${r.e}</div><div class="grow"><b>${esc(r.n)}</b><div class="tiny muted" style="display:flex;gap:6px;flex-wrap:wrap;margin-top:2px">${catPill(r.c)}<span>⏱ ${r.min}′</span>${kcalPill(r)}${r.box?"<span>🍱</span>":""}${used.has(r.key)&&r.key!==cur?"<span>schon in der Woche</span>":""}${recent.has(r.key)?"<span>gab's kürzlich</span>":""}</div>${sh.length?`<div class="share">🔗 teilt ${esc(sh.slice(0,3).map(nice).join(", "))}</div>`:""}</div></button>`;}).join("")+`</div>`;
+    b+=`<div id="plist">`+(rs.length?"":`<p class="muted small" style="padding:10px 2px">Nichts gefunden${pq?" für „"+esc(s.q.trim())+"“":""}.</p>`)+rs.map(({r})=>{const sh=sharedWith(r,shared);return`<button class="pick ${r.key===cur?"cur":""}" data-a="choose" data-k="${esc(r.key)}"><div class="emo">${r.e}</div><div class="grow"><b>${esc(r.n)}</b><div class="tiny muted" style="display:flex;gap:6px;flex-wrap:wrap;margin-top:2px">${catPill(r.c)}<span>⏱ ${r.min}′</span>${kcalPill(r)}${tmMini(r)}${r.box?"<span>🍱</span>":""}${used.has(r.key)&&r.key!==cur?"<span>schon in der Woche</span>":""}${recent.has(r.key)?"<span>gab's kürzlich</span>":""}</div>${sh.length?`<div class="share">🔗 teilt ${esc(sh.slice(0,3).map(nice).join(", "))}</div>`:""}</div></button>`;}).join("")+`</div>`;
   }
   else if(s.type==="philip"){
     const w=week();
@@ -704,7 +747,7 @@ function sheetHTML(){
     const y=yieldOf(r),fx=s.x||1,fac=meal?(s.p||BASE)/BASE:fx,zs=(w.zusatz||{})[r.key],onList=zs&&!zs.del;
     const hh=health(r),basis=r.basis&&BYKEY[r.basis];
     b=`<div class="sh"><h2 class="grow">${r.e} ${esc(r.n)}</h2><button class="iconbtn" data-a="close">✕</button></div>
-      <div class="row">${meal?catPill(r.c):""}${smOf(r)!=="haupt"?`<span class="pill">${SMN[smOf(r)][2]} ${SMN[smOf(r)][1]}</span>`:""}<span class="pill">⏱ ${r.min} Min</span>${kcalPill(r,true)}${r.box?'<span class="pill box">🍱 Box-tauglich</span>':""}${r.k?'<span class="pill star">⭐ Kinderliebling</span>':""}${r.custom?'<span class="pill">✍️ eigenes</span>':""}${r.nv?'<span class="pill">🚫 wird nicht vorgeschlagen</span>':""}</div>
+      <div class="row">${meal?catPill(r.c):""}${smOf(r)!=="haupt"?`<span class="pill">${SMN[smOf(r)][2]} ${SMN[smOf(r)][1]}</span>`:""}<span class="pill">⏱ ${r.min} Min</span>${kcalPill(r,true)}${r.box?'<span class="pill box">🍱 Box-tauglich</span>':""}${tmMini(r)}${r.k?'<span class="pill star">⭐ Kinderliebling</span>':""}${r.custom?'<span class="pill">✍️ eigenes</span>':""}${r.nv?'<span class="pill">🚫 wird nicht vorgeschlagen</span>':""}</div>
       ${r.q?`<p class="small muted" style="margin:8px 2px 0">📚 ${esc(r.q)}</p>`:""}
       ${basis?`<p class="small" style="margin:8px 2px 0">🌿 ${esc(VZ[r.vz]||"Variante")} von <a href="#" data-a="open" data-k="${esc(basis.key)}">${esc(basis.n)}</a></p>`:""}
       ${r.aend&&r.aend.length?`<div class="card" style="margin-top:8px"><b class="small">Was geändert wurde</b><ul class="small" style="margin:6px 0 0;padding-left:18px">${r.aend.map(a=>`<li>${esc(a)}</li>`).join("")}</ul></div>`:""}
@@ -720,7 +763,8 @@ function sheetHTML(){
         ${hh.deftig?`<p class="small" style="margin-top:10px">Eher deftig – wie wäre eine gesündere Variante? Das Original bleibt erhalten.</p>`:""}</div>`:""}
       ${!kid?`<div class="sec"><h3 style="margin-bottom:6px">✨ Variante erstellen</h3>${window.KP_PREVIEW?`<p class="small muted">Geht in der richtigen App, nicht in dieser Vorschau.</p>`:!online()?`<p class="small muted">Dafür bitte unter ⚙️ anmelden.</p>`:`<div class="chips" style="flex-wrap:wrap">${Object.entries(VZ).map(([k,l])=>`<button class="chip ${hh.deftig&&k==="gesuender"?"on":""}" data-a="variante" data-k="${esc(r.key)}" data-z="${k}">${VZI[k]} ${l}</button>`).join("")}</div><p class="tiny muted" style="margin-top:4px">Claude schreibt das Rezept um und erklärt die Änderungen. Ihr prüft und speichert es als neues Rezept.</p>`}</div>`:""}
       ${r.p.length?`<div class="sec"><h3 style="margin-bottom:6px">🔪 Am Sonntag vorbereiten</h3><div class="card" style="padding:6px 14px">${r.p.map(p=>`<div class="zl"><span>${esc(p.t)}</span><span class="muted tiny">${p.m}′ · hält ${p.h} T.</span></div>`).join("")}</div></div>`:""}
-      <div class="sec"><h3 style="margin-bottom:6px">👩‍🍳 So geht's</h3><div class="card" style="padding:6px 14px"><ol class="steps">${r.s.map(x=>`<li><span>${esc(x)}</span></li>`).join("")}</ol></div></div>
+      ${tmBoxHTML(r,s)}
+      ${sogehtsHTML(r,fac)}
       ${r.ph?`<div class="sec philip"><div class="ic">🧑‍🍳</div><div><b>Philips Job</b><p class="small">${esc(r.ph)}</p></div></div>`:""}
       <div class="sec card" style="text-align:center"><b>Wie findet ihr es?</b>${rateBtns(r.key)}${ratedBy(r.key)}</div>
       ${r.custom?`<div class="row sec"><button class="btn sec grow" data-a="editrecipe" data-k="${esc(r.key)}">✏️ Bearbeiten</button><button class="btn ghost" data-a="archiverecipe" data-k="${esc(r.key)}">Löschen</button></div>`:`<div class="sec"><button class="btn ghost block" data-a="copyrecipe" data-k="${esc(r.key)}">📝 Als eigenes Rezept abwandeln</button></div>`}`;
@@ -755,6 +799,9 @@ function sheetHTML(){
       <label class="f">Zutaten ${meal?`für ${BASE} Portionen`:"für die angegebene Menge"} – eine pro Zeile</label><textarea class="inp" name="z" rows="7" placeholder="200 g Feta&#10;2 Stk Zucchini&#10;1 Dose Kichererbsen&#10;Salz, Pfeffer">${esc(v.z)}</textarea>
       <p class="tiny muted" style="margin-top:4px">Menge, Einheit (g, ml, Stk, EL, TL, Bund, Dose …), Name. Die Abteilung im Laden wird erraten.</p>
       <label class="f">Zubereitung – ein Schritt pro Zeile</label><textarea class="inp" name="s" rows="5">${esc(v.s)}</textarea>
+      <label class="f">🌀 Thermomix (TM7)</label><select class="inp" name="tmv"><option value="">noch nicht geprüft</option>${["voll","teil","nein"].map(k=>`<option value="${k}" ${v.tmv===k?"selected":""}>${TMV[k][1]}</option>`).join("")}</select>
+      ${v.tmv&&v.tmv!=="nein"?`<label class="f">Thermomix-Schritte (optional) – ein Schritt pro Zeile</label><textarea class="inp" name="tms" rows="6" placeholder="Zwiebel zerkleinern [5 Sek / Stufe 5]&#10;Öl zugeben und dünsten [3 Min / 120 °C / Stufe 1]">${esc(v.tms||"")}</textarea>
+      <p class="tiny muted" style="margin-top:4px">Einstellungen stehen am Zeilenende in eckigen Klammern, getrennt mit „ / “.</p>`:""}
       <label class="f">Am Sonntag vorbereiten (optional, eine Sache pro Zeile)</label><textarea class="inp" name="p" rows="3" placeholder="Reis kochen und kühl stellen">${esc(v.p)}</textarea>
       <label class="f">Philips Job (optional)</label><input class="inp" name="ph" value="${esc(v.ph)}" placeholder="z. B. Gemüse waschen">
       <button class="btn block" style="margin-top:16px">Speichern</button>
@@ -808,12 +855,14 @@ function keepSheetScroll(fn){const sh=document.querySelector(".sheet"),st=sh?sh.
 
 /* ---------- Rezept-Formular ---------- */
 function editState(r){
-  if(!r)return{n:"",e:"🍲",c:"veg",min:30,box:false,k:false,z:"",s:"",p:"",ph:"",zd:{},nw:{},pm:{},sm:S.sm&&S.sm!=="alle"?S.sm:"haupt",q:"",nv:false,yn:1,ye:"Stück"};
+  if(!r)return{n:"",e:"🍲",c:"veg",min:30,box:false,k:false,z:"",s:"",p:"",ph:"",zd:{},nw:{},pm:{},sm:S.sm&&S.sm!=="alle"?S.sm:"haupt",q:"",nv:false,yn:1,ye:"Stück",tmv:"",tms:"",tmx:{}};
   const zLine=z=>(z.q!=null?fmtNum(z.q)+" "+(z.u||"Stk")+" ":"")+z.n;
   return{n:r.n,e:r.e||"🍲",c:r.c,min:r.min,box:!!r.box,k:!!r.k,z:r.zz.map(zLine).join("\n"),s:r.s.join("\n"),p:r.p.map(p=>p.t).join("\n"),ph:r.ph||"",
     zd:Object.fromEntries(r.zz.map(z=>[keyOf(z.n),z.d])),nw:Object.assign({},r.nw||{}),pm:Object.fromEntries(r.p.map(p=>[p.t,[p.m,p.h]])),
-    sm:smOf(r),q:r.q||"",nv:!!r.nv,yn:yieldOf(r).n,ye:r.y?r.y.e:"Stück",basis:r.basis,vz:r.vz,aend:r.aend};
+    sm:smOf(r),q:r.q||"",nv:!!r.nv,yn:yieldOf(r).n,ye:r.y?r.y.e:"Stück",basis:r.basis,vz:r.vz,aend:r.aend,...tmZuForm(r.tm)};
 }
+/* tmx hält, was das Formular nicht zeigt (Begründung zur Einstufung tmx.v, Hinweis, Zeit) */
+const tmZuForm=t=>t&&TMV[t.v]?{tmv:t.v,tms:(t.s||[]).join("\n"),tmx:{v:t.v,g:t.g||"",h:t.h||"",min:t.min||0}}:{tmv:"",tms:"",tmx:{}};
 function readForm(f){
   const g=n=>(f.elements[n]&&f.elements[n].value||"").trim();
   const lines=t=>t.split("\n").map(x=>x.trim()).filter(Boolean);
@@ -826,6 +875,9 @@ function readForm(f){
   if(sm==="haupt"&&f.elements.nv&&f.elements.nv.checked)d.nv=true;
   if(!meal)d.y={n:Math.max(.5,parseFloat((g("yn")||"1").replace(",","."))||1),e:(g("ye")||"Stück").slice(0,30)};
   if(v.basis){d.basis=v.basis;d.vz=v.vz;d.aend=(v.aend||[]).slice(0,8);}
+  const tv=g("tmv");
+  if(TMV[tv]){const x=v.tmx||{},st=tv==="nein"?[]:lines(f.elements.tms?g("tms"):v.tms||"");d.tm={v:tv};
+    if(x.g&&x.v===tv)d.tm.g=x.g;if(st.length){d.tm.s=st.slice(0,16);if(x.h)d.tm.h=x.h;if(x.min)d.tm.min=x.min;}}
   return d;
 }
 async function saveRecipe(data,id){
@@ -888,6 +940,8 @@ document.addEventListener("click",e=>{
     case"delzusatz":{const w=week(),cur=w.zusatz[k];w.zusatz[k]=Object.assign({},cur,{del:true,t:now()});saveWeek();render();break;}
     case"rx":{const steps=[.5,1,1.5,2,3,4];let i=steps.indexOf(S.sheet.x||1);if(i<0)i=1;i=Math.max(0,Math.min(steps.length-1,i+ +b.dataset.n));S.sheet.x=steps[i];
       const w=week(),cur=(w.zusatz||{})[S.sheet.k];if(cur&&!cur.del){w.zusatz[S.sheet.k]=Object.assign({},cur,{x:S.sheet.x,t:now()});saveWeek();}keepSheetScroll(render);break;}
+    case"tmview":S.tmView=k;ls.set("kp-tmview",k);keepSheetScroll(render);break;
+    case"tmmake":tmErstellen(k);break;
     case"variante":e.preventDefault();varianteErstellen(k,b.dataset.z);break;
     case"newrecipe":S.sheet={type:"edit",v:editState(null)};render();break;
     case"fotorecipe":S.sheet={type:"edit",v:editState(null)};render();{const fi=document.getElementById("fotoin");if(fi)fi.click();}break;
@@ -941,7 +995,7 @@ async function fotoLesen(files){
 function rezeptZuForm(res){const r=res.rezept;
   return{n:r.n,e:r.e||"🍲",c:CATS[r.c]?r.c:"veg",min:r.min,box:!!r.box,k:!!r.k,z:r.z.join("\n"),s:r.s.join("\n"),p:r.p.map(x=>x[1]).join("\n"),ph:r.ph||"",
     zd:res.abt||{},nw:res.nw||{},pm:Object.fromEntries(r.p.map(x=>[x[1],[x[2],x[3]]])),
-    sm:SMN[r.sm]?r.sm:"haupt",q:r.q||"",nv:false,yn:r.y&&r.y.n||1,ye:r.y&&r.y.e||"Stück",aend:res.aenderungen||[]};}
+    sm:SMN[r.sm]?r.sm:"haupt",q:r.q||"",nv:false,yn:r.y&&r.y.n||1,ye:r.y&&r.y.e||"Stück",aend:res.aenderungen||[],...tmZuForm(r.tm)};}
 /* Gesündere Variante (oder leichter / mehr Eiweiß / Longevity) eines Rezepts – über dieselbe Edge Function */
 async function varianteErstellen(key,ziel){
   const r=BYKEY[key];if(!r)return;
@@ -958,12 +1012,29 @@ async function varianteErstellen(key,ziel){
   }catch(err){if(S.sheet!==sh)return;sh.var={err:netErr(err),z:ziel};}
   render();const el=document.querySelector(".sheet");if(el)el.scrollTop=0;
 }
+/* Thermomix-Fassung eines eigenen Rezepts – über dieselbe Edge Function, wird direkt am Rezept gespeichert (klassische Schritte bleiben) */
+async function tmErstellen(key){
+  const r=BYKEY[key],sh=S.sheet;if(!r||!r.custom||!sh||(sh.tm&&sh.tm.busy))return;
+  const zLine=z=>(z.q!=null?fmtNum(z.q)+" "+(z.u||"Stk")+" ":"")+z.n;
+  sh.tm={busy:true};keepSheetScroll(render);
+  try{
+    const res=await FS.fn("rezept-foto",{ziel:"thermomix",rezept:{n:r.n,sm:smOf(r),z:r.zz.map(zLine),s:r.s,p:r.p.map(p=>p.t),y:isMeal(r)?null:yieldOf(r),min:r.min}});
+    if(!res||!res.tm||!TMV[res.tm.v])throw new Error("Keine Thermomix-Fassung erhalten.");
+    /* neuester Stand des Rezepts, damit zwischenzeitliche Änderungen erhalten bleiben */
+    const c=S.custom.find(x=>x.id===r.id);if(!c)throw new Error("Das Rezept gibt es nicht mehr.");
+    await saveRecipe(Object.assign({},c.data,{tm:res.tm}),c.id);
+    sh.tm=null;if(res.tm.v!=="nein"&&(res.tm.s||[]).length){S.tmView="tm";ls.set("kp-tmview","tm");}
+    toast(res.tm.v==="nein"?"Lohnt sich hier nicht – Begründung steht im Rezept":"🌀 Thermomix-Fassung ist gespeichert");
+  }catch(err){sh.tm={err:netErr(err)};}
+  if(S.sheet===sh||!S.sheet)keepSheetScroll(render);
+}
 /* Löschen erst nach zweitem Tipp (keine Browser-Dialoge) */
 function confirmInline(b){if(b.dataset.sure)return true;b.dataset.sure="1";b.textContent="Wirklich löschen?";b.style.borderColor="var(--tomato)";b.style.color="var(--tomato)";return false;}
 function readFormSafe(f){if(!f)return{};const g=n=>f.elements[n]?f.elements[n].value:"";const o={n:g("n"),c:g("c"),min:g("min"),box:f.elements.box.checked,k:f.elements.k.checked,z:g("z"),s:g("s"),p:g("p"),ph:g("ph"),sm:g("sm"),q:g("q")};
+  o.tmv=g("tmv");if(f.elements.tms)o.tms=g("tms");
   if(f.elements.nv)o.nv=f.elements.nv.checked;if(f.elements.yn){o.yn=g("yn");o.ye=g("ye");}return o;}
 document.addEventListener("change",e=>{if(e.target.id==="fotoin"){fotoLesen([...e.target.files]);return;}});
-document.addEventListener("change",e=>{if(e.target.name==="sm"&&e.target.closest("form[data-f=recipe]")){const f=e.target.closest("form");S.sheet.v=Object.assign(S.sheet.v,readFormSafe(f));keepSheetScroll(render);}});
+document.addEventListener("change",e=>{if((e.target.name==="sm"||e.target.name==="tmv")&&e.target.closest("form[data-f=recipe]")){const f=e.target.closest("form");S.sheet.v=Object.assign(S.sheet.v,readFormSafe(f));keepSheetScroll(render);}});
 document.addEventListener("change",e=>{const t=e.target;if(t.type==="checkbox"&&t.closest("label.mini"))t.closest("label.mini").classList.toggle("on",t.checked);});
 document.addEventListener("toggle",e=>{if(e.target.matches&&e.target.matches("details[data-a=checktoggle]"))S.ui.checkOpen=e.target.open;},true);
 document.addEventListener("input",e=>{if(e.target.id==="pq"&&S.sheet&&S.sheet.type==="pick"){S.sheet.q=e.target.value;const tmp=document.createElement("div");const ls0=lastSheet;tmp.innerHTML=sheetHTML();lastSheet=ls0;const n=tmp.querySelector("#plist"),o=document.getElementById("plist");if(n&&o)o.replaceWith(n);return;}

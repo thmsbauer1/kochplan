@@ -2,6 +2,8 @@
    und liefert ein Rezept für den Kochplan (Mahlzeiten auf 3 Portionen, Zutaten mit Abteilung, kcal und Eiweiß).
    Zweiter Modus (body.rezept + body.ziel): schreibt ein vorhandenes Rezept als gesündere / leichtere /
    eiweißreichere / Longevity-Variante um und erklärt die Änderungen.
+   Dritter Modus (body.rezept + ziel "thermomix"): beurteilt die Eignung für den Thermomix TM7 und schreibt
+   die Schritte mit Zeit, Temperatur und Stufe um. Antwort: { tm: { v, g, min, s, h } } – Format siehe thermomix.js.
    Aufruf nur für angemeldete Familienmitglieder (eigene Prüfung unten, deshalb verify_jwt = false).
    Der Anthropic-Schlüssel liegt als Secret ANTHROPIC_API_KEY in Supabase, nie im Code. */
 
@@ -17,6 +19,11 @@ const DEPTS = ["obst", "brot", "kuehl", "fleisch", "trocken", "gewuerz", "tk", "
 const MEDIA = ["image/jpeg", "image/png", "image/webp", "image/gif"];
 const SAMMLUNGEN = ["haupt", "suess", "kuchen", "gebaeck", "dessert", "fruehstueck", "brot", "sonst"];
 const MAHLZEIT = ["haupt", "suess"];
+const TM_EIGNUNG = ["voll", "teil", "nein"];
+const TM_MODI = ["", "Anbraten", "Dampfgaren", "Offenes Kochen", "Teig kneten", "Reis kochen", "Eier kochen", "Andicken", "Slow Cooking", "Turbo"];
+const TM_TEMP = ["", "37 °C", "40 °C", "45 °C", "50 °C", "55 °C", "60 °C", "65 °C", "70 °C", "75 °C", "80 °C", "85 °C", "90 °C", "95 °C", "98 °C", "100 °C", "105 °C", "110 °C", "115 °C", "120 °C", "130 °C", "140 °C", "150 °C", "160 °C", "Varoma"];
+const TM_STUFEN = ["", "Sanftrühren", "1", "1,5", "2", "2,5", "3", "3,5", "4", "4,5", "5", "5,5", "6", "7", "8", "9", "10", "5–8", "5–9"];
+const TM_REGEL = `voll (das Hauptgericht samt Soße gart komplett im Thermomix, auch mit Gareinsatz oder Varoma; eine Beilage wie Reis oder Nudeln darf davor oder nebenbei garen), teil (ein sinnvoller Teil läuft im Thermomix, z. B. Teig, Soße, Reis, Raspeln oder Pürieren, der Rest in Ofen, Pfanne oder Airfryer), nein (lohnt sich nicht: fast nur Schneiden und Mischen, oder das Gericht lebt von Ofen, Pfanne, Wok oder Grill)`;
 const ZIELE: Record<string, string> = {
   gesuender: "allgemein gesünder im Sinne der DGE-Empfehlungen und des Ernährungskompasses von Bas Kast: weniger gesättigte Fette (Butter, Sahne, Schmand, fettes Fleisch, Speck, Wurst), weniger Zucker und Weißmehl, dafür mehr Gemüse, Vollkorn, Hülsenfrüchte und pflanzliche Öle (Oliven- oder Rapsöl)",
   leichter: "deutlich weniger Kalorien pro Portion (bei Hauptgerichten Ziel etwa 450–550 kcal), trotzdem sättigend durch viel Gemüse, Eiweiß und Ballaststoffe",
@@ -75,7 +82,9 @@ Weitere Felder:
 - "s": Zubereitungsschritte, kurz und klar, höchstens 12. Bei langen Rezepten zusammenfassen, aber nichts Wichtiges weglassen.
 - "p": was sich am Sonntag vorbereiten lässt (z. B. Reis vorkochen, Gemüse schneiden, Soße ansetzen), mit Minuten und wie viele Tage es im Kühlschrank hält. Leer, wenn nichts sinnvoll ist.
 - "ph": eine kleine, sichere Aufgabe für das zehnjährige Kind beim Kochen (kein scharfes Messer am Herd, kein heißes Fett).
-- "aenderungen": nur bei Varianten (siehe unten), sonst leer.`;
+- "aenderungen": nur bei Varianten (siehe unten), sonst leer.
+- "thermomix": Eignung für den Thermomix TM7: ${TM_REGEL}.
+- "thermomix_grund": dazu eine kurze Begründung, höchstens 10 Wörter (z. B. „Teig im Thermomix, backen im Ofen“).`;
 
 const SYSTEM_VARIANTE = `Du hilfst einer Familie (zwei Erwachsene, ein zehnjähriges Kind) in Deutschland, die sich gesund ernähren möchte.
 Du bekommst ein vorhandenes Rezept und ein Ziel. Schreibe eine Variante des Rezepts, die dem Ziel entspricht.
@@ -91,6 +100,92 @@ Regeln:
 - "hinweis": ein Satz, wo die Variante geschmacklich anders ist oder worauf man achten sollte. Leer, wenn nichts.
 - Für alle übrigen Felder gelten dieselben Regeln wie beim Abschreiben eines Rezepts:
 `;
+
+const SYSTEM_TM = `Du hilfst einer Familie in Deutschland, vorhandene Rezepte mit ihrem Thermomix TM7 zu kochen. Sie haben noch wenig Erfahrung mit dem Gerät und stellen Zeit, Temperatur und Stufe von Hand ein.
+Du bekommst ein Rezept. Beurteile die Eignung und schreibe die Zubereitung für den TM7 um. Antworte ausschließlich im vorgegebenen JSON-Format.
+
+Eignung ("eignung"): ${TM_REGEL}.
+"grund": kurze Begründung, höchstens 10 Wörter.
+Bei "nein": "schritte" leer, "gesamt_min" 0.
+
+Grenzen des TM7 – unbedingt einhalten:
+- Mixtopf höchstens 2,2 Liter gesamt (Flüssigkeit und feste Zutaten zusammen). Rechne die Mengen nach. Passt es nicht, weniger Flüssigkeit nehmen und den Rest später zugeben oder in zwei Durchgängen arbeiten, und das im Schritt sagen.
+- Suppen, Eintöpfe, Marmelade und stückige Soßen höchstens 100 °C und höchstens Stufe 2. Mit Mehl gebundene Soßen (Béchamel) 90 °C bei Stufe 3 bis 4. Nur zum Dünsten 120 °C bei Stufe 1. Höhere Temperaturen (bis 160 °C) nur im Modus Anbraten, dort höchstens 100 ml Öl.
+- Rühraufsatz höchstens Stufe 4 und 100 °C, nie zusammen mit Zerkleinern. Gareinsatz höchstens 350 g Reis.
+- Dampfgaren: Temperatur "Varoma", Stufe 1, mindestens 500 g Wasser für 30 Minuten, je weitere 15 Minuten 250 g mehr.
+- Heißes nur pürieren, wenn der Topf nicht übervoll ist: Stufe langsam erhöhen ("5–8" oder "5–9") und im Text sagen, dass die Deckel-Kappe aufgesetzt sein muss.
+- Linkslauf, sobald Stücke ganz bleiben sollen (Gemüse, Fleisch, Fisch, Nudeln, Reis), bei empfindlichen Zutaten mit "Sanftrühren". Zum Zerkleinern, Mahlen und Pürieren nie Linkslauf.
+- Teig: Modus "Teig kneten", höchstens etwa 500 g Mehl auf einmal, 2 bis 4 Minuten. Eischnee und Sahne: Rühraufsatz, Stufe 3,5 bis 4, Eischnee nur in fettfreiem Topf, Sahne ohne feste Zeit unter Beobachtung.
+- Im geschlossenen Topf verdampft wenig: Flüssigkeit gegenüber Topf oder Pfanne um etwa ein Viertel verringern.
+- Fleisch und Geflügel müssen vollständig durchgaren. Im Zweifel länger garen und im Schritt sagen, woran man es erkennt.
+
+Schritte ("schritte"), höchstens 14, in sinnvoller Reihenfolge (Trockenes mahlen zuerst, damit der Topf selten gespült werden muss):
+- "text": was hineinkommt und was passiert, kurz und klar, ohne Zeit, Temperatur und Stufe – die stehen in den eigenen Feldern. Keine eckigen Klammern.
+- Zutaten beim Namen nennen, ohne Menge, denn die App rechnet die Mengen je nach Personenzahl um. Mengen nur nennen, wenn sie abweichen oder dazukommen (z. B. „500 g Wasser“, „nur 600 g Brühe“).
+- "zeit_sek": Dauer in Sekunden, 0 wenn keine.
+- "temperatur", "stufe", "linkslauf", "modus": nur setzen, wenn der Schritt im Thermomix läuft. Zerkleinern und Mischen ohne Temperatur. Bei "Reis kochen" und "Eier kochen" nur den Modus setzen, die Mengen zeigt das Gerät an.
+- Schritte ohne Thermomix (Schneiden, Ofen, Pfanne, Airfryer, Kühlen, Servieren): nur "text", mit Ofentemperatur und Zeit im Text, die übrigen Felder leer, 0 und false.
+- Bei "teil" gehören die Schritte in Ofen, Pfanne oder Airfryer mit hinein, damit das Rezept vollständig ist.
+- Fehlt im Rezept die Zubereitung, leite sie aus Name und Zutaten ab und sage das im "hinweis".
+
+"gesamt_min": realistische Gesamtzeit in Minuten.
+"hinweis": höchstens zwei kurze Sätze, wo das Ergebnis anders wird oder worauf man achten muss. Leer, wenn nichts.
+Ehrlich bleiben: Wenn der Thermomix kaum etwas erleichtert, wähle "nein".`;
+
+const SCHEMA_TM = {
+  type: "object",
+  properties: {
+    eignung: { type: "string", enum: TM_EIGNUNG },
+    grund: { type: "string" },
+    gesamt_min: { type: "integer" },
+    schritte: {
+      type: "array",
+      items: {
+        type: "object",
+        properties: {
+          text: { type: "string" },
+          modus: { type: "string", enum: TM_MODI },
+          zeit_sek: { type: "integer" },
+          temperatur: { type: "string", enum: TM_TEMP },
+          stufe: { type: "string", enum: TM_STUFEN },
+          linkslauf: { type: "boolean" },
+        },
+        required: ["text", "modus", "zeit_sek", "temperatur", "stufe", "linkslauf"],
+        additionalProperties: false,
+      },
+    },
+    hinweis: { type: "string" },
+  },
+  required: ["eignung", "grund", "gesamt_min", "schritte", "hinweis"],
+  additionalProperties: false,
+};
+
+type TmSchritt = { text?: string; modus?: string; zeit_sek?: number; temperatur?: string; stufe?: string; linkslauf?: boolean };
+
+/* Ein Schritt als Text mit Einstellungen in Klammern; die Gerätegrenzen werden hier noch einmal erzwungen */
+function tmZeile(x: TmSchritt): string {
+  const text = String(x?.text || "").replace(/\[/g, "(").replace(/\]/g, ")").replace(/\s+/g, " ").trim().slice(0, 320);
+  if (!text) return "";
+  const modus = TM_MODI.includes(String(x.modus)) ? String(x.modus) : "";
+  if (modus === "Reis kochen" || modus === "Eier kochen") return `${text} [${modus}]`;
+  const sek = Math.max(0, Math.min(8 * 3600, Math.round(Number(x.zeit_sek) || 0)));
+  let temp = TM_TEMP.includes(String(x.temperatur)) ? String(x.temperatur) : "";
+  let stufe = TM_STUFEN.includes(String(x.stufe)) ? String(x.stufe) : "";
+  const grad = parseInt(temp) || 0;
+  if (grad > 120 && modus !== "Anbraten") temp = "120 °C";
+  /* Kochen über mehrere Minuten: höchstens Stufe 2, damit nichts verriegelt überkocht; Dampfgaren Stufe 1 */
+  const n = parseFloat(stufe.replace(",", ".")) || 0;
+  if (temp === "Varoma" && n > 1) stufe = "1";
+  else if (grad >= 95 && sek > 120 && n > 2) stufe = "2";
+  if (!sek && !temp && !stufe && !modus) return text;
+  const e: string[] = [];
+  if (modus && !(modus === "Dampfgaren" && temp === "Varoma")) e.push(modus);
+  if (sek) e.push(sek < 60 ? `${sek} Sek` : sek < 5400 ? (sek % 60 ? `${Math.floor(sek / 60)} Min ${sek % 60} Sek` : `${sek / 60} Min`) : `${fmt(sek / 3600)} Std`);
+  if (temp) e.push(temp);
+  if (x.linkslauf === true && n <= 4) e.push("Linkslauf");
+  if (stufe) e.push(stufe === "Sanftrühren" ? stufe : `Stufe ${stufe}`);
+  return `${text} [${e.join(" / ")}]`;
+}
 
 const SCHEMA = {
   type: "object",
@@ -137,8 +232,10 @@ const SCHEMA = {
     },
     ph: { type: "string" },
     hinweis: { type: "string" },
+    thermomix: { type: "string", enum: TM_EIGNUNG },
+    thermomix_grund: { type: "string" },
   },
-  required: ["art", "sammlung", "quelle", "ergibt_menge", "ergibt_einheit", "n", "e", "c", "portionen", "min", "box", "k", "z", "s", "p", "ph", "hinweis", "aenderungen"],
+  required: ["art", "sammlung", "quelle", "ergibt_menge", "ergibt_einheit", "n", "e", "c", "portionen", "min", "box", "k", "z", "s", "p", "ph", "hinweis", "aenderungen", "thermomix", "thermomix_grund"],
   additionalProperties: false,
 };
 
@@ -178,10 +275,11 @@ Deno.serve(async (req) => {
   try { body = await req.json(); } catch { return json({ error: "Ungültige Anfrage" }, 400); }
   const ziel = typeof body.ziel === "string" && body.ziel in ZIELE ? body.ziel : "";
   const variante = !!ziel && !!body.rezept && typeof body.rezept === "object";
+  const thermomix = body.ziel === "thermomix" && !!body.rezept && typeof body.rezept === "object";
   const bilder = (Array.isArray(body.bilder) ? body.bilder : [])
     .map((b: { typ?: unknown; daten?: unknown }) => ({ typ: String(b?.typ || ""), daten: String(b?.daten || "") }))
     .filter((b) => MEDIA.includes(b.typ) && b.daten.length > 100 && b.daten.length <= MAX_IMAGE_CHARS && /^[A-Za-z0-9+/=]+$/.test(b.daten.slice(0, 200)));
-  if (!bilder.length && !variante) return json({ error: "Kein lesbares Foto dabei." }, 400);
+  if (!bilder.length && !variante && !thermomix) return json({ error: "Kein lesbares Foto dabei." }, 400);
   if (bilder.length > MAX_IMAGES) return json({ error: `Höchstens ${MAX_IMAGES} Fotos auf einmal.` }, 400);
   if (bilder.reduce((a, b) => a + b.daten.length, 0) > MAX_TOTAL_CHARS) return json({ error: "Die Fotos sind zusammen zu groß. Bitte weniger Fotos auf einmal." }, 400);
   const bekannt = (Array.isArray(body.bekannt) ? body.bekannt : []).map(String).filter((s) => s.length < 60).slice(0, 400);
@@ -198,9 +296,22 @@ Deno.serve(async (req) => {
   if (!key) return json({ error: "Das Foto-Lesen ist noch nicht eingerichtet." }, 500);
   let content: unknown[];
   let system = SYSTEM;
-  if (variante) {
+  const list = (x: unknown, n: number, len = 200) => (Array.isArray(x) ? x : []).map((v) => String(v).slice(0, len)).slice(0, n);
+  if (thermomix) {
     const r = body.rezept as Record<string, unknown>;
-    const list = (x: unknown, n: number) => (Array.isArray(x) ? x : []).map((v) => String(v).slice(0, 200)).slice(0, n);
+    const y = r.y && typeof r.y === "object" ? r.y as Record<string, unknown> : null;
+    const p = list(r.p, 6);
+    content = [{ type: "text", text: [
+      `Rezept: ${String(r.n || "").slice(0, 100)}`,
+      y ? `Ergibt: ${Number(y.n) || 1} ${String(y.e || "").slice(0, 30)}` : `Mengen für ${PORTIONEN} Portionen.`,
+      Number(r.min) ? `Bisherige Zeit: ${Number(r.min)} Minuten.` : "",
+      "", "Zutaten:", ...list(r.z, 40).map((z) => "- " + z),
+      ...(p.length ? ["", "Wird bisher am Sonntag vorbereitet:", ...p.map((z) => "- " + z)] : []),
+      "", "Zubereitung bisher:", ...list(r.s, 20, 500).map((z, i) => `${i + 1}. ${z}`),
+    ].join("\n") }];
+    system = SYSTEM_TM;
+  } else if (variante) {
+    const r = body.rezept as Record<string, unknown>;
     const y = r.y && typeof r.y === "object" ? r.y as Record<string, unknown> : null;
     const sm = SAMMLUNGEN.includes(String(r.sm)) ? String(r.sm) : "haupt";
     const txt = [
@@ -220,18 +331,19 @@ Deno.serve(async (req) => {
       { type: "text", text: `${notiz ? `Notiz der Familie: ${notiz}\n\n` : ""}Bekannte Zutaten (diese Namen bevorzugen): ${bekannt.join(", ")}` },
     ];
   }
+  const was = thermomix ? "Die Thermomix-Fassung" : variante ? "Die Variante" : "Das Foto-Lesen";
   const ar = await fetch("https://api.anthropic.com/v1/messages", {
     method: "POST",
     headers: { "x-api-key": key, "anthropic-version": "2023-06-01", "content-type": "application/json" },
     body: JSON.stringify({
       model: MODEL, max_tokens: 6000, system,
-      output_config: { format: { type: "json_schema", schema: SCHEMA } },
+      output_config: { format: { type: "json_schema", schema: thermomix ? SCHEMA_TM : SCHEMA } },
       messages: [{ role: "user", content }],
     }),
   });
   if (!ar.ok) {
     console.error("anthropic", ar.status, await ar.text());
-    return json({ error: ar.status === 401 ? "Der KI-Schlüssel ist abgelaufen oder ungültig." : ar.status === 400 ? "Das Foto-Lesen geht gerade nicht (Guthaben oder Foto zu groß?)." : "Das Foto-Lesen geht gerade nicht." }, 502);
+    return json({ error: ar.status === 401 ? "Der KI-Schlüssel ist abgelaufen oder ungültig." : ar.status === 400 ? `${was} geht gerade nicht (${bilder.length ? "Guthaben oder Foto zu groß?" : "Guthaben aufgebraucht?"}).` : `${was} geht gerade nicht.` }, 502);
   }
   const data = await ar.json();
   let out: Record<string, unknown>;
@@ -239,12 +351,20 @@ Deno.serve(async (req) => {
     out = JSON.parse((data.content || []).find((c: { type: string }) => c.type === "text")?.text || "{}");
   } catch (e) {
     console.error("parse", data.stop_reason, String(e));
-    return json({ error: "Das Foto-Lesen geht gerade nicht." }, 502);
+    return json({ error: `${was} geht gerade nicht.` }, 502);
   }
   await fetch(`${SB}/rest/v1/activity_log`, {
     method: "POST", headers: { ...H, Prefer: "return=minimal" },
-    body: JSON.stringify({ member_id: memberId, app: "kochplan", kind: "rezept-foto", value: { fotos: bilder.length, art: String(out.art || ""), ...(variante ? { ziel } : {}) } }),
+    body: JSON.stringify({ member_id: memberId, app: "kochplan", kind: "rezept-foto", value: { fotos: bilder.length, art: String(out.art || ""), ...(variante ? { ziel } : thermomix ? { ziel: "thermomix" } : {}) } }),
   });
+  if (thermomix) {
+    const v = TM_EIGNUNG.includes(String(out.eignung)) ? String(out.eignung) : "nein";
+    const s = v === "nein" ? [] : (Array.isArray(out.schritte) ? out.schritte as TmSchritt[] : []).map(tmZeile).filter(Boolean).slice(0, 16);
+    if (v !== "nein" && !s.length) return json({ error: "Die Thermomix-Fassung kam unvollständig an. Bitte noch einmal versuchen." }, 502);
+    const min = Math.max(0, Math.min(1440, Math.round(Number(out.gesamt_min) || 0)));
+    const h = String(out.hinweis || "").trim().slice(0, 300);
+    return json({ tm: { v, g: String(out.grund || "").trim().slice(0, 120), ...(s.length ? { s, ...(min ? { min } : {}), ...(h ? { h } : {}) } : {}) }, left: MAX_PER_DAY - used - 1 });
+  }
   if (out.art === "unklar" && !variante) return json({ art: "unklar", hinweis: String(out.hinweis || "Auf den Fotos war kein Rezept zu erkennen.") });
 
   /* 5. Auf 3 Portionen umrechnen, Zeilen fürs Formular bauen */
@@ -279,6 +399,7 @@ Deno.serve(async (req) => {
       c: ["veg", "fisch", "gefluegel", "fleisch"].includes(String(out.c)) ? out.c : "veg",
       min: Math.max(5, Math.min(240, Number(out.min) || 30)), box: !!out.box, k: !!out.k,
       z: zl, s: (Array.isArray(out.s) ? out.s : []).map(String).slice(0, 14), p, ph: String(out.ph || "").slice(0, 140),
+      ...(TM_EIGNUNG.includes(String(out.thermomix)) ? { tm: { v: out.thermomix, g: String(out.thermomix_grund || "").trim().slice(0, 120) } } : {}),
       sm, q: String(out.quelle || "").trim().slice(0, 120),
       ...(mahlzeit ? {} : { y: { n: Math.max(0.5, Math.min(500, Number(out.ergibt_menge) || 1)), e: String(out.ergibt_einheit || "Stück").trim().slice(0, 30) || "Stück" } }),
     },
