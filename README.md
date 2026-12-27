@@ -56,7 +56,8 @@ Filter gibt es unter Rezepte und in der Gerichtsauswahl. Im Rezept und unter „
 - „Thermomix-Fassung erstellen“ (Eltern, eigene Rezepte): Die Edge Function `rezept-foto` mit `ziel: "thermomix"` schreibt die Schritte um. Die Gerätegrenzen aus der Gebrauchsanleitung stehen in der Anweisung, Temperatur und Stufe werden im Code zusätzlich begrenzt. Zählt zum selben Tageslimit.
 - Neue Rezepte aus Fotos und Varianten bekommen die Einstufung automatisch, die Schritte auf Knopfdruck.
 - Die Einstellungen sind Vorschläge und nicht am Gerät getestet.
-- `rezept/pilzrisotto/` ist eine öffentliche Testseite mit Rezeptdaten (schema.org/Recipe) für den Link-Import in Cookidoo. Nur Grundstock-Rezepte so veröffentlichen, keine aus Kochbüchern.
+- „📋 Für Cookidoo kopieren“ (Eltern, im Rezept) liefert Name, Zutaten und Schritte in Thermomix-Schreibweise zum Einfügen unter „Meine Kreationen“. Rezepte mit Buchquelle und deren Varianten sind ausgenommen, weil Cookidoo die Rechte am Rezept verlangt.
+- `rezept/pilzrisotto/` ist eine öffentliche Testseite mit Rezeptdaten (schema.org/Recipe). Der Link-Import in Cookidoo hat sie im Test am 27.12.2026 abgelehnt, laut Vorwerk nimmt er nur ausgewählte Partnerseiten an.
 
 ## Familienspeicher (Supabase)
 

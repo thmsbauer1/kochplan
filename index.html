@@ -145,6 +145,10 @@ ol.steps li::before{content:counter(s);flex:none;width:24px;height:24px;border-r
 .seg{display:flex;background:var(--soft);border-radius:12px;padding:3px;margin-bottom:8px}
 .seg button{flex:1;border:0;background:transparent;border-radius:10px;padding:9px 8px;font-weight:800;font-size:.9rem;color:var(--muted)}
 .seg button.on{background:var(--ink);color:var(--bg)}
+.cdrow{display:flex;align-items:flex-start;gap:10px;padding:10px 0;border-bottom:1px solid var(--line)}
+.cdrow:last-child{border-bottom:0}
+.cdrow p{margin:0;overflow-wrap:anywhere}
+.cdrow .btn{flex:none;min-width:96px}
 .tmset{display:flex;flex-wrap:wrap;gap:6px;margin-top:6px}
 .tmset span{background:var(--tm-soft);color:var(--tm);border-radius:9px;padding:4px 10px;font-weight:800;font-size:.95rem;white-space:nowrap}
 ol.steps.tm li.on::before{background:var(--tm-soft);color:var(--tm)}
@@ -289,6 +293,12 @@ function sogehtsHTML(r,fac,lvl){
   return`<div class="sec"><${H} style="margin-bottom:6px">👩‍🍳 So geht's</${H}>${has?`<div class="seg"><button class="${view?"":"on"}" data-a="tmview" data-k="std" aria-pressed="${!view}">Klassisch</button><button class="${view?"on":""}" data-a="tmview" data-k="tm" aria-pressed="${view}">🌀 Thermomix</button></div>`:""}
     ${view?tmStepsHTML(r,fac):`<div class="card" style="padding:6px 14px"><ol class="steps">${r.s.map(x=>`<li><span>${esc(x)}</span></li>`).join("")}</ol></div>`}</div>`;
 }
+/* Texte für „Meine Kreationen“ in Cookidoo, in Thermomix-Schreibweise: „Öl zugeben und dünsten, 3 Min./120°C/Stufe 1“.
+   Mengen immer für die Grundportionen, weil die Einstellungen nur dafür gelten. */
+const cdStep=s=>{const x=tmSplit(s);return x.e.length?x.t.replace(/[.,:\s]+$/,"")+", "+x.e.map(e=>e.replace(/(\d\s*)(Sek|Min|Std)\b\.?/g,"$1$2.").replace(/\s*°C/g,"°C")).join("/"):x.t;};
+const cdTexte=r=>({name:r.n,z:r.zz.map(z=>(z.q!=null?fmtQ(z.q,z.u)+" ":"")+z.n),s:tmSteps(r).map(cdStep)});
+/* Rezepte mit Buchquelle (auch deren Varianten) bleiben im Kochplan: Cookidoo verlangt die Rechte am Rezept */
+const cdQuelle=r=>r.q||(r.basis&&BYKEY[r.basis]&&BYKEY[r.basis].q)||"";
 /* Kasten im Rezept: Eignung, Begründung, Fassung erstellen (nur Eltern, eigene Rezepte) */
 function tmBoxHTML(r,sh){
   const t=tmOf(r),kid=isKid(),B=sh.tm||{};if(kid&&!t)return"";
@@ -300,7 +310,7 @@ function tmBoxHTML(r,sh){
   else if(kann)act=`<button class="btn sm ${hat||(t&&t.v==="nein")?"ghost":""} block" style="margin-top:10px" data-a="tmmake" data-k="${esc(r.key)}">🌀 ${hat?"Fassung neu erstellen":t&&t.v==="nein"?"Trotzdem prüfen lassen":"Thermomix-Fassung erstellen"}</button>${hat?`<p class="tiny muted" style="margin-top:4px">Einzelne Zeiten oder Stufen ändert ihr unter „✏️ Bearbeiten“.</p>`:""}`;
   return`<div class="sec card"><div class="row"><b class="grow">🌀 Thermomix (TM7)</b><span class="pill ${tmGeht(r)?"tm":""}">${t?TMV[t.v][1]:"noch nicht geprüft"}</span></div>
     ${t&&t.g?`<p class="small muted" style="margin-top:4px">${esc(t.g)}</p>`:""}
-    ${B.err?`<div class="banner err" style="margin-top:8px"><span>⚠️</span><span class="small">${esc(B.err)}</span></div>`:""}${act}</div>`;
+    ${B.err?`<div class="banner err" style="margin-top:8px"><span>⚠️</span><span class="small">${esc(B.err)}</span></div>`:""}${act}${kid||!hat||B.busy?"":cdQuelle(r)?`<p class="tiny muted" style="margin-top:8px">Stammt aus „${esc(cdQuelle(r))}“ und bleibt deshalb im Kochplan. Cookidoo erlaubt nur Rezepte, an denen ihr die Rechte habt.</p>`:`<button class="btn sm sec block" style="margin-top:10px" data-a="cookidoo" data-k="${esc(r.key)}">📋 Für Cookidoo kopieren</button>`}</div>`;
 }
 /* ---------- Kalorien (Einschätzung) ---------- */
 const NW=window.NAEHRWERTE||{},NWR=window.NAEHRWERTE_REGELN||[];
@@ -820,6 +830,21 @@ function sheetHTML(){
       <div class="banner" style="margin-top:12px"><span>🧮</span><span class="small">Gekocht werden <b>${totalOf(x)} Portionen</b> – Einkaufszettel und Rezept rechnen das automatisch hoch${r&&r.opt&&x.opt?". Der Zusatz „"+esc(r.opt.l)+"“ bleibt für 2":""}.</span></div>
       ${totalOf(x)!==BASE?`<button class="btn ghost block" style="margin-top:10px" data-a="mreset">Zurück auf ${BASE} Personen</button>`:""}`;
   }
+  else if(s.type==="cookidoo"){
+    const r=BYKEY[s.k];if(!r||!tmSteps(r)){S.sheet=null;return"";}
+    const c=cdTexte(r),done=s.done||{};
+    const kb=(i,l)=>`<button class="btn sm ${done[i]?"sec":""}" data-a="cdcopy" data-k="${i}" aria-label="${esc(l)} kopieren">${done[i]?"✓ kopiert":"Kopieren"}</button>`;
+    b=`<div class="sh"><h2 class="grow">📋 Für Cookidoo</h2><button class="iconbtn" data-a="close">✕</button></div>
+      <p class="small">In Cookidoo unter „Meine Kreationen“ ein neues Rezept erstellen und die Texte hier nacheinander einfügen. Zeit, Temperatur und Stufe dort je Schritt als Einstellung hinterlegen.</p>
+      <div class="sec card" style="padding:4px 14px">
+        <div class="cdrow"><div class="grow"><b>Name</b><p class="small">${esc(c.name)}</p></div>${kb("name","Name")}</div>
+        <div class="cdrow"><div class="grow"><b>Alle Zutaten</b><p class="small muted">${c.z.length} Zeilen${isMeal(r)?`, für ${BASE} Portionen`:""}</p></div>${kb("z","Alle Zutaten")}</div>
+        <div class="cdrow"><div class="grow"><b>Alle Schritte</b><p class="small muted">${c.s.length} Zeilen</p></div>${kb("s","Alle Schritte")}</div>
+      </div>
+      <div class="sec"><h3 style="margin-bottom:6px">Oder Schritt für Schritt</h3><div class="card" style="padding:4px 14px">${c.s.map((x,i)=>`<div class="cdrow"><div class="grow"><b class="small">Schritt ${i+1}</b><p class="small">${esc(x)}</p></div>${kb("s"+i,"Schritt "+(i+1))}</div>`).join("")}</div></div>
+      <p class="tiny muted" style="margin:10px 4px 0">Bitte nur eigene Rezepte übertragen: Cookidoo erlaubt keine Rezepte aus Kochbüchern oder von anderen Webseiten.</p>
+      <button class="btn ghost block" style="margin-top:12px" data-a="open" data-k="${esc(r.key)}">← Zurück zum Rezept</button>`;
+  }
   else if(s.type==="text"){
     b=`<div class="sh"><h2>Einkaufszettel als Text</h2><button class="iconbtn" data-a="close">✕</button></div><textarea class="inp" id="listtext" rows="16" readonly>${esc(s.t)}</textarea><button class="btn block" style="margin-top:10px" data-a="copytext">Kopieren</button>`;
   }
@@ -942,6 +967,9 @@ document.addEventListener("click",e=>{
       const w=week(),cur=(w.zusatz||{})[S.sheet.k];if(cur&&!cur.del){w.zusatz[S.sheet.k]=Object.assign({},cur,{x:S.sheet.x,t:now()});saveWeek();}keepSheetScroll(render);break;}
     case"tmview":S.tmView=k;ls.set("kp-tmview",k);keepSheetScroll(render);break;
     case"tmmake":tmErstellen(k);break;
+    case"cookidoo":S.sheet={type:"cookidoo",k,done:{}};render();{const el=document.querySelector(".sheet");if(el)el.scrollTop=0;}break;
+    case"cdcopy":{const sh=S.sheet,r=sh&&BYKEY[sh.k];if(!r)break;const c=cdTexte(r),tx=k==="name"?c.name:k==="z"?c.z.join("\n"):k==="s"?c.s.join("\n"):c.s[+k.slice(1)];
+      Promise.resolve().then(()=>navigator.clipboard.writeText(tx)).then(()=>{sh.done=Object.assign({},sh.done,{[k]:true});if(S.sheet===sh)keepSheetScroll(render);},()=>toast("Kopieren ging nicht – Text bitte lange antippen und markieren"));break;}
     case"variante":e.preventDefault();varianteErstellen(k,b.dataset.z);break;
     case"newrecipe":S.sheet={type:"edit",v:editState(null)};render();break;
     case"fotorecipe":S.sheet={type:"edit",v:editState(null)};render();{const fi=document.getElementById("fotoin");if(fi)fi.click();}break;
