@@ -59,6 +59,15 @@ Filter gibt es unter Rezepte und in der Gerichtsauswahl. Im Rezept und unter „
 - „📋 Für Cookidoo kopieren“ (Eltern, im Rezept) liefert Name, Zutaten und Schritte in Thermomix-Schreibweise zum Einfügen unter „Meine Kreationen“. Rezepte mit Buchquelle und deren Varianten sind ausgenommen, weil Cookidoo die Rechte am Rezept verlangt.
 - `rezept/pilzrisotto/` ist eine öffentliche Testseite mit Rezeptdaten (schema.org/Recipe). Der Link-Import in Cookidoo hat sie im Test am 27.12.2026 abgelehnt, laut Vorwerk nimmt er nur ausgewählte Partnerseiten an.
 
+## Gerichte aus Cookidoo
+
+- Rezepte → „📗 Cookidoo“: geteilten Link einfügen (auch mehrere auf einmal, sie kommen nacheinander dran). Gespeichert werden Name, Link (`cd`) und das, was die Familie einträgt: Kategorie, Zeit, Portionen (`por`), Zutaten für den Einkauf.
+- Aus Cookidoo wird nichts ausgelesen, die Nutzungsbedingungen erlauben das Herunterladen nur auf den vorgesehenen Wegen. Die Schritte bleiben dort, die App öffnet das Original.
+- „Zutaten vorschlagen lassen“ (Eltern): Die Edge Function `rezept-zutaten` schätzt typische Zutaten nur aus dem Namen. Bis zum Haken „Mit Cookidoo verglichen“ sind sie als geschätzt markiert (`est`). Zählt zum Tageslimit von `rezept-foto`.
+- Mengen gelten für `por` Portionen. Eingekauft wird mindestens die ganze Rezeptmenge, erst bei mehr Essern wird hochgerechnet (`facOf`).
+- Neue Cookidoo-Hauptgerichte kommen bei „Woche vorschlagen“ zuerst dran, bis sie einmal eingeplant waren. Ohne Zutaten zeigt die App keine Kalorien, und der Einkaufszettel weist darauf hin.
+- `?cd=<Link oder geteilter Text>` öffnet direkt das Formular (Grundlage für einen Kurzbefehl).
+
 ## Familienspeicher (Supabase)
 
 - `meal_weeks` – Wochenplan je Familie und Woche (Montag). Jeder Eintrag (Tag, Häkchen) hat einen Zeitstempel; beim Abgleich gewinnt je Eintrag der neuere. So können zwei Handys gleichzeitig abhaken.

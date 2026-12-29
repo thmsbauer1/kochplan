@@ -54,6 +54,8 @@ header.top{padding:calc(env(safe-area-inset-top) + 14px) 0 8px;display:flex;alig
 .btn.ghost{background:transparent;border:1.5px solid var(--line);color:var(--ink)}
 .btn.sm{padding:8px 12px;font-size:.88rem;border-radius:10px}
 .btn.block{width:100%}
+a.btn{text-decoration:none}
+.row>.btn.sec{margin-top:0} /* .sec ist auch der Abschnittsabstand */
 .btn:disabled{opacity:.5}
 .row{display:flex;gap:8px;align-items:center;flex-wrap:wrap}
 .grow{flex:1;min-width:0}
@@ -279,7 +281,7 @@ const TMV={voll:["🌀 Thermomix komplett","komplett"],teil:["🌀 Thermomix tei
 const tmOf=r=>r&&r.tm&&TMV[r.tm.v]?r.tm:null;
 const tmGeht=r=>{const t=tmOf(r);return!!t&&t.v!=="nein";};
 const tmSteps=r=>{const t=tmOf(r);return t&&t.v!=="nein"&&Array.isArray(t.s)&&t.s.length?t.s:null;};
-const tmMini=r=>tmGeht(r)?`<span class="pill tm">🌀 TM7 ${TMV[r.tm.v][1]}</span>`:"";
+const tmMini=r=>r.cd?'<span class="pill tm">📗 Cookidoo</span>':tmGeht(r)?`<span class="pill tm">🌀 TM7 ${TMV[r.tm.v][1]}</span>`:"";
 const tmSplit=s=>{const m=String(s).match(/^(.*?)\s*\[([^\[\]]+)\]\s*$/s);return m?{t:m[1],e:m[2].split(/\s+\/\s+/).map(x=>x.trim()).filter(Boolean)}:{t:String(s),e:[]};};
 const tmIcon=e=>/^[\d.,–-]+\s*(sek|min|std)/i.test(e)?"⏱️ ":/°c|varoma/i.test(e)?"🌡️ ":/linkslauf/i.test(e)?"↺ ":/^(stufe|sanft|turbo)/i.test(e)?"⚙️ ":"🌀 ";
 function tmStepsHTML(r,fac){const t=r.tm;
@@ -289,10 +291,37 @@ function tmStepsHTML(r,fac){const t=r.tm;
     <p class="tiny muted" style="margin:6px 4px 0">${t.min?`Mit Thermomix etwa ${t.min} Minuten insgesamt. `:""}Einstellungen für den TM7, vorgeschlagen und noch nicht getestet – beim ersten Mal dabeibleiben und nach Bedarf anpassen.</p>`;}
 /* „So geht's“ mit Umschalter klassisch / Thermomix (für Rezeptblatt und Heute) */
 function sogehtsHTML(r,fac,lvl){
+  if(r.cd)return`<div class="sec"><${lvl||"h3"} style="margin-bottom:6px">👩‍🍳 So geht's</${lvl||"h3"}><div class="card"><p class="small" style="margin-bottom:10px">Gekocht wird mit der Anleitung aus Cookidoo, am besten direkt am Display des TM7.</p>${cdBtn(r,true)}</div></div>`;
   const has=tmSteps(r),view=has&&S.tmView==="tm",H=lvl||"h3";
   return`<div class="sec"><${H} style="margin-bottom:6px">👩‍🍳 So geht's</${H}>${has?`<div class="seg"><button class="${view?"":"on"}" data-a="tmview" data-k="std" aria-pressed="${!view}">Klassisch</button><button class="${view?"on":""}" data-a="tmview" data-k="tm" aria-pressed="${view}">🌀 Thermomix</button></div>`:""}
     ${view?tmStepsHTML(r,fac):`<div class="card" style="padding:6px 14px"><ol class="steps">${r.s.map(x=>`<li><span>${esc(x)}</span></li>`).join("")}</ol></div>`}</div>`;
 }
+/* ---------- Gerichte aus Cookidoo ----------
+   Eigenes Rezept mit r.cd = Link zum Original und r.por = Portionen dort. Gespeichert werden nur Name, Link und das,
+   was die Familie selbst einträgt (Kategorie, Zeit, Zutaten für den Einkauf). Zutaten und Schritte werden nicht aus Cookidoo ausgelesen.
+   Am TM7 wird die Originalmenge gekocht, deshalb stehen die Zutaten in r.z für r.por Portionen (nicht für BASE).
+   r.est = Zutaten sind von Claude aus dem Namen geschätzt und noch nicht mit Cookidoo verglichen. */
+const CD_HOST=/^cookidoo\.(thermomix\.com|[a-z]{2,3}|co\.[a-z]{2}|com\.[a-z]{2})$/;
+function cdUrl(s){try{const u=new URL(/^https?:/i.test(s)?s:"https://"+s);const h=u.hostname.replace(/^www\./,"");return CD_HOST.test(h)&&u.pathname.length>1?"https://"+h+u.pathname.replace(/\/+$/,""):null;}catch(e){return null;}}
+const cdId=u=>{const m=String(u||"").match(/\/(r\d+)$/i);return m?m[1].toLowerCase():String(u||"").toLowerCase();};
+function cdLinks(txt){
+  const re=/(?:https?:\/\/)?(?:www\.)?cookidoo\.[a-z.]{2,15}\/[^\s<>"'()]+/gi,out=[],seen=new Set();let m,last=0;const hits=[];
+  while((m=re.exec(txt)))hits.push({a:m.index,b:m.index+m[0].length,u:m[0].replace(/[.,;:!?]+$/,"")});
+  hits.forEach((h,i)=>{
+    const u=cdUrl(h.u),vor=txt.slice(last,h.a).split("\n").map(cdName).filter(Boolean).pop(),nach=cdName(txt.slice(h.b,hits[i+1]?hits[i+1].a:undefined).split("\n")[0]);
+    last=h.b;if(!u||seen.has(cdId(u)))return;seen.add(cdId(u));out.push({u,n:vor||(hits.length===1?nach:"")||""});});
+  return out;
+}
+/* Rezeptname aus dem geteilten Text; Floskeln und Satzzeichen weg, der Name lässt sich im Formular ändern */
+function cdName(s){s=String(s);const z=s.match(/[„“"]([^„“”"]{3,80})[“”"]/);if(z)s=z[1];else{s=s.replace(/^\s*(?:schau|probier|entdecke|ich habe|hier ist|das rezept|rezept|check|look|try|i found)\b[^:!]*[:!]/i," ");if(/^\s*(?:schau|probier|entdecke|ich habe|hier ist|check|look|try|i found)\b/i.test(s))return"";}
+  s=s.replace(/cookidoo\s*®?/gi," ").replace(/®/g," ").replace(/\s+/g," ").replace(/^[\s\-–—|:•.,]+|[\s\-–—|:•,]+$/g,"").trim();return s.length>=3&&s.length<=80?s:"";}
+/* Faktor für die Zutaten an einem Kochtag: bei Cookidoo mindestens die ganze Rezeptmenge */
+const porOf=r=>r.cd?(r.por>0?r.por:4):BASE;
+const facOf=(r,x)=>r.cd?Math.max(1,totalOf(x)/porOf(r)):totalOf(x)/BASE;
+/* Ohne brauchbare Mengen keine Kalorien- und Gesundheitswerte zeigen oder werten */
+const nwOk=r=>!r.cd||!isMeal(r)||kcal(r).portion>=150;
+function geplantJe(){const s=new Set();for(const w of Object.values(S.weeks))for(const d of Object.values(w.days||{}))if(d.cook&&d.r)s.add(d.r);return s;}
+const cdBtn=(r,block)=>{const u=cdUrl(r.cd);return u?`<a class="btn ${block?"block":""}" href="${esc(u)}" target="_blank" rel="noopener">📗 In Cookidoo öffnen</a>`:"";};
 /* Texte für „Meine Kreationen“ in Cookidoo, in Thermomix-Schreibweise: „Öl zugeben und dünsten, 3 Min./120°C/Stufe 1“.
    Mengen immer für die Grundportionen, weil die Einstellungen nur dafür gelten. */
 const cdStep=s=>{const x=tmSplit(s);return x.e.length?x.t.replace(/[.,:\s]+$/,"")+", "+x.e.map(e=>e.replace(/(\d\s*)(Sek|Min|Std)\b\.?/g,"$1$2.").replace(/\s*°C/g,"°C")).join("/"):x.t;};
@@ -301,7 +330,7 @@ const cdTexte=r=>({name:r.n,z:r.zz.map(z=>(z.q!=null?fmtQ(z.q,z.u)+" ":"")+z.n),
 const cdQuelle=r=>r.q||(r.basis&&BYKEY[r.basis]&&BYKEY[r.basis].q)||"";
 /* Kasten im Rezept: Eignung, Begründung, Fassung erstellen (nur Eltern, eigene Rezepte) */
 function tmBoxHTML(r,sh){
-  const t=tmOf(r),kid=isKid(),B=sh.tm||{};if(kid&&!t)return"";
+  const t=tmOf(r),kid=isKid(),B=sh.tm||{};if(r.cd||(kid&&!t))return"";
   const kann=!kid&&r.custom,hat=tmSteps(r);
   let act="";
   if(B.busy)act=`<p class="small" style="margin-top:8px">⏳ Claude schreibt die Thermomix-Fassung … das dauert etwa 20–40 Sekunden.</p>`;
@@ -321,10 +350,10 @@ function kcalOf(zz,own){let kc=0,g=0;const miss=[];for(const z of zz){const v=nw
 /* Mahlzeiten: je Portion (eine Person, Rezepte sind auf 3 Portionen normiert); Gebäck & Co.: je Stück laut „ergibt“ */
 const yieldOf=r=>r.y&&r.y.n>0?r.y:{n:1,e:"Rezept"};
 function kcal(r){if(r._kc)return r._kc;const a=kcalOf(r.zz,r.nw),o=r.optz.length?kcalOf(r.optz,r.nw):null,y=yieldOf(r);
-  r._kc={portion:Math.round(a.kc/BASE/10)*10,per100:a.g?Math.round(a.kc/a.g*100/5)*5:null,opt:o?Math.round(o.kc/2/10)*10:0,miss:a.miss,
+  r._kc={portion:Math.round(a.kc/porOf(r)/10)*10,per100:a.g?Math.round(a.kc/a.g*100/5)*5:null,opt:o?Math.round(o.kc/2/10)*10:0,miss:a.miss,
     total:Math.round(a.kc/10)*10,piece:y.n>1?Math.round(a.kc/y.n/5)*5:null};return r._kc;}
 const showKcal=()=>!isKid();
-const kcalPill=(r,long)=>{if(!showKcal())return"";const k=kcal(r),meal=isMeal(r);
+const kcalPill=(r,long)=>{if(!showKcal()||!nwOk(r))return"";const k=kcal(r),meal=isMeal(r);
   if(!meal)return long?`${k.piece?`<span class="pill kc">≈ ${k.piece} kcal/Stück</span>`:""}${k.per100?`<span class="pill kc">≈ ${k.per100} kcal/100 g</span>`:""}`:(k.piece?`<span>≈ ${k.piece} kcal/Stück</span>`:k.per100?`<span>≈ ${k.per100} kcal/100 g</span>`:"");
   return long?`<span class="pill kc">≈ ${k.portion} kcal/Portion</span>${k.per100?`<span class="pill kc">≈ ${k.per100} kcal/100 g</span>`:""}`:`<span>≈ ${k.portion} kcal</span>`;};
 /* Eiweiß je 100 g: Tabelle → Werte aus dem Foto-Lesen → Stichwort-Regeln → grober Wert je Abteilung */
@@ -340,7 +369,7 @@ const RX={huel:/linsen|bohnen|kichererbsen|erbsen|edamame|tofu|tempeh|lupine/i,v
   fett:/butter|sahne|schmand|crème|creme fraiche|mascarpone|speck|blätterteig|frittierfett|schweineschmalz|schmalz/i,zucker:/zucker(?!schote|mais)|nutella|sirup|schokolade|kuvertüre|marmelade|powidl/i,
   keinGemuese:/kartoffel|zitrone|limette|knoblauch|ingwer/i};
 /* Merkmale je Portion (bei Gebäck je ganzes Rezept / Stückzahl, dort nur informativ) */
-function health(r){if(r._h)return r._h;const div=isMeal(r)?BASE:Math.max(1,yieldOf(r).n);const h={prot:0,gem:0,huel:0,vk:0,nuss:0,oel:0,fischG:0,rot:0,gefl:0,fett:0,zucker:0};
+function health(r){if(r._h)return r._h;const div=isMeal(r)?porOf(r):Math.max(1,yieldOf(r).n);const h={prot:0,gem:0,huel:0,vk:0,nuss:0,oel:0,fischG:0,rot:0,gefl:0,fett:0,zucker:0};
   for(const z of r.zz){const v=nwOf(z,r.nw)||{k:0};const g=gramsOf(z,v)/div,n=z.n;
     h.prot+=g*eiweissOf(z,r.nw)/100;
     if((z.d==="obst"&&!RX.keinGemuese.test(n))||(z.d!=="obst"&&RX.gemDose.test(n)&&!/tomatenmark|brühe|fond|gewürz/i.test(n)))h.gem+=g;
@@ -360,11 +389,11 @@ const THEMEN={
   protein:{l:"Proteinreich",i:"💪",d:"Bevorzugt Gerichte mit 25 g Eiweiß und mehr pro Portion – aus Hülsenfrüchten, Fisch, Eiern, Milchprodukten und Tofu."},
   longevity:{l:"Longevity",i:"🌿",d:"Nach dem Muster aus Bas Kasts Ernährungskompass und der Mittelmeerküche: überwiegend pflanzlich, Hülsenfrüchte, Gemüse, Vollkorn, Nüsse, Olivenöl, Fisch statt Fleisch."}};
 const themeOf=w=>(w&&w.meta&&w.meta.theme&&THEMEN[w.meta.theme.v])?w.meta.theme.v:"standard";
-function weekHealth(w,skipDay){const o={n:0,huel:0,fisch:0,vk:0,fleischG:0,kc:0,prot:0,gem:0,lon:0};
+function weekHealth(w,skipDay){const o={n:0,m:0,huel:0,fisch:0,vk:0,fleischG:0,kc:0,prot:0,gem:0,lon:0};
   for(let d=0;d<7;d++){if(d===skipDay)continue;const x=w.days[d];if(!x||!x.cook||!x.r||!BYKEY[x.r])continue;const r=BYKEY[x.r];if(!isMeal(r))continue;const h=health(r);
     o.n++;if(h.isHuel)o.huel++;if(h.isFisch)o.fisch++;if(h.isVk)o.vk++;o.fleischG+=h.rot+h.gefl;
-    o.kc+=kcal(r).portion;o.prot+=h.prot;o.gem+=h.gem;o.lon+=h.lon;}
-  if(o.n){o.kcA=Math.round(o.kc/o.n/10)*10;o.protA=Math.round(o.prot/o.n);o.gemA=Math.round(o.gem/o.n/10)*10;o.lonA=Math.round(o.lon/o.n*10)/10;}
+    if(nwOk(r)){o.m++;o.kc+=kcal(r).portion;o.prot+=h.prot;o.gem+=h.gem;o.lon+=h.lon;}}
+  if(o.n){const m=o.m||1;o.kcA=Math.round(o.kc/m/10)*10;o.protA=Math.round(o.prot/m);o.gemA=Math.round(o.gem/m/10)*10;o.lonA=Math.round(o.lon/m*10)/10;}
   o.fleischG=Math.round(o.fleischG/10)*10;return o;}
 const FRESH=new Set(["obst","kuehl","fleisch","brot"]);
 const SKIP_SHARE=new Set(["zwiebel","knoblauch","rote zwiebel"]);
@@ -502,13 +531,15 @@ function fitScore(r,w,d,opts){
   s+=(cnt[r.c]||0)<target[r.c]?2.5:-2.5*((cnt[r.c]||0)-target[r.c]+1);
   s+=scoreOf(r.key)*1.2;
   if(opts.recent&&opts.recent.has(r.key))s-=4;
-  if(d<5&&(r.min>40||r.we))s-=6;
+  if(d<5&&(r.min>(r.cd?60:40)||r.we))s-=6; /* Cookidoo-Zeit ist Gesamtzeit, der TM7 arbeitet dabei meist allein */
   if(w.days[d]&&w.days[d].boxes>0&&r.box)s+=1;
   if(r.custom)s+=.5;
-  const kp=kcal(r).portion;if(kp>650)s-=1.5;else if(kp<=500)s+=.8;
+  if(r.cd&&!(opts.je||(opts.je=geplantJe())).has(r.key))s+=5; /* frisch aus Cookidoo ausgesucht: zuerst drankommen */
+  const ok=nwOk(r),kp=ok?kcal(r).portion:600;if(kp>650)s-=1.5;else if(kp<=500)s+=.8;
   /* Thema der Woche und DGE-Grundregeln */
   const h=health(r),wh=weekHealth(w,d);
-  if(th==="leicht"){s+=kp<=450?3:kp<=550?1.5:kp>650?-4:0;if(h.prot>=20)s+=1;if(h.gem>=200)s+=1;}
+  if(!ok){}
+  else if(th==="leicht"){s+=kp<=450?3:kp<=550?1.5:kp>650?-4:0;if(h.prot>=20)s+=1;if(h.gem>=200)s+=1;}
   else if(th==="protein"){s+=h.prot>=35?4:h.prot>=28?2.5:h.prot>=20?.5:-3;}
   else if(th==="longevity"){s+=h.lon*1.2-(h.rot>0?3:0)-(h.fett>=20?2:0);}
   if(!wh.huel&&h.isHuel)s+=1.5;if(h.rot>0)s-=1.5;if(h.deftig)s-=1;
@@ -539,7 +570,7 @@ function buildList(ws){
     if(z.q==null)it.noq=true;else it.q+=z.q*f;it.days.add(d);
   };
   for(let d=0;d<7;d++){const x=w.days[d];if(!x.cook||!x.r)continue;const r=BYKEY[x.r];if(!r)continue;
-    const f=totalOf(x)/BASE;r.zz.forEach(z=>add(z,f,d));if(x.opt)r.optz.forEach(z=>add(z,1,d));}
+    const f=facOf(r,x);r.zz.forEach(z=>add(z,f,d));if(x.opt)r.optz.forEach(z=>add(z,1,d));}
   for(const[k,z]of Object.entries(w.zusatz||{})){if(!z||z.del)continue;const r=BYKEY[z.r||k];if(!r)continue;r.zz.forEach(q=>add(q,z.x||1,"x"));}
   const list=[...items.values()].map(it=>Object.assign(it,{qs:it.q&&!SPOON.has(it.u)?fmtQ(it.q,it.u):""}));
   for(const p of pantry.values()){const m=w.pantry[p.key];if(m&&m.v)list.push({key:p.key,n:p.n,u:null,q:0,qs:"",d:"vorrat",days:p.days});}
@@ -584,7 +615,7 @@ function vWoche(){
   const cook=Object.values(w.days).filter(x=>x.cook).length,planned=Object.values(w.days).filter(x=>x.cook&&x.r).length;
   const shared=weekShared(w,-1),sharedN=[...shared.values()].filter(v=>v>1).length;
   const kid=isKid();
-  const kcs=Object.values(w.days).filter(x=>x.cook&&x.r&&BYKEY[x.r]).map(x=>kcal(BYKEY[x.r]).portion);
+  const kcs=Object.values(w.days).filter(x=>x.cook&&x.r&&BYKEY[x.r]&&nwOk(BYKEY[x.r])).map(x=>kcal(BYKEY[x.r]).portion);
   const avg=kcs.length?Math.round(kcs.reduce((a,b)=>a+b,0)/kcs.length/10)*10:0;
   let h=weekBar()+banner();
   if(!kid){const th=themeOf(w);
@@ -592,6 +623,8 @@ function vWoche(){
       <p class="tiny muted" style="margin:0 4px 8px">${esc(THEMEN[th].d)}</p>`;}
   h+=`<div class="summary">${avg&&showKcal()?`<span class="pill kc">Ø ≈ ${avg} kcal pro Abendessen</span>`:""}${Object.keys(CATS).map(k=>c[k]?`<span class="pill ${k}">${CATS[k][1]} ${c[k]}× ${CATS[k][0]}</span>`:"").join("")}${boxes?`<span class="pill box">🍱 ${boxes} ${boxes>1?"Boxen":"Box"}</span>`:""}${frz?`<span class="pill">❄️ ${frz} Portion${frz>1?"en":""} Vorrat</span>`:""}${sharedN?`<span class="pill">🔗 ${sharedN} Zutaten doppelt genutzt</span>`:""}</div>`;
   h+=`<div class="row" style="margin-bottom:12px">${planned<cook?`<button class="btn grow" data-a="suggest">✨ ${planned?"Rest vorschlagen":"Woche vorschlagen"}</button>`:`<button class="btn sec grow" data-a="reshuffle">🔄 Neu mischen</button>`}<button class="btn ${kid?"":"sec"} grow" data-a="philip">⭐ ${kid?"Ich wähle!":"Philip wählt"}</button></div>`;
+  const je=geplantJe(),neu=ALL.filter(r=>r.cd&&isMeal(r)&&!je.has(r.key)&&scoreOf(r.key)>-2);
+  if(neu.length&&S.ws>=curWs())h+=`<div class="card" style="margin-bottom:12px"><b>📗 Neu aus Cookidoo</b><p class="tiny muted" style="margin-top:2px">Kommt bei den Vorschlägen zuerst dran. Antippen, um einen Tag zu wählen.</p><div class="chips" style="flex-wrap:wrap;margin-top:8px">${neu.slice(0,6).map(r=>`<button class="chip" data-a="open" data-k="${esc(r.key)}">${r.e||"🍲"} ${esc(r.n)}</button>`).join("")}${neu.length>6?`<span class="small muted" style="align-self:center">und ${neu.length-6} weitere</span>`:""}</div></div>`;
   const tIdx=S.ws===curWs()?todayIdx():-1;
   for(let d=0;d<7;d++){
     const x=w.days[d],r=x.r&&BYKEY[x.r],date=dshort(addDays(S.ws,d));
@@ -625,10 +658,15 @@ function vWoche(){
   return h;
 }
 
+/* Einkauf: Cookidoo-Gerichte der Woche ohne oder mit nur geschätzten Zutaten */
+function cdHinweisHTML(w){
+  const rs=[...new Set(Object.values(w.days).filter(x=>x.cook&&x.r).map(x=>x.r))].map(k=>BYKEY[k]).filter(r=>r&&r.cd&&(!r.zz.length||r.est));if(!rs.length)return"";
+  return`<div class="card" style="margin-bottom:10px"><b>📗 Aus Cookidoo</b>${rs.map(r=>`<div class="row" style="margin-top:8px;flex-wrap:nowrap"><span class="grow small"><b>${esc(r.n)}</b><br><span class="muted">${r.zz.length?"Zutaten geschätzt, bitte vor dem Einkauf vergleichen":"Zutaten fehlen noch auf dem Zettel"}</span></span><button class="btn sm sec" data-a="editrecipe" data-k="${esc(r.key)}">${r.zz.length?"Prüfen":"Eintragen"}</button></div>`).join("")}</div>`;
+}
 function vEinkauf(){
   const ws=S.ws,w=week(ws),{list,pantry}=buildList(ws);
   const done=list.filter(i=>w.buy[i.key]&&w.buy[i.key].v).length;
-  let h=weekBar()+banner();
+  let h=weekBar()+banner()+cdHinweisHTML(w);
   if(!list.length&&!pantry.length)return h+`<div class="card"><p>Noch nichts auf der Liste. Plant zuerst die Woche – der Einkaufszettel entsteht dann von selbst.</p><button class="btn" style="margin-top:12px" data-a="tab" data-t="woche">Zur Woche</button></div>`;
   h+=`<div class="card"><div class="row"><div class="grow"><b>${done} von ${list.length}</b> <span class="muted small">im Wagen</span></div><button class="mini ${S.hideDone?"on":""}" data-a="hidedone">${S.hideDone?"Alle zeigen":"Erledigte ausblenden"}</button></div><div class="progress"><i style="width:${list.length?Math.round(done/list.length*100):0}%"></i></div>
     <div class="row" style="margin-top:10px"><button class="btn sm sec grow" data-a="share">📤 Liste teilen / kopieren</button></div>
@@ -682,13 +720,13 @@ function vHeute(){
     const next=[1,2,3,4,5,6].map(i=>d+i).filter(i=>i<7).find(i=>w.days[i].cook&&w.days[i].r&&BYKEY[w.days[i].r]);
     h+=`<div class="hero"><div class="big">🧺</div><h2>${x&&x.cook?"Heute ist noch nichts geplant":"Heute wird nicht gekocht"}</h2><p class="muted small" style="margin-top:6px">${next!=null?"Als Nächstes: "+DAYL[next]+" – "+esc((BYKEY[w.days[next].r]||{n:"?"}).n):"Zeit, die nächste Woche zu planen?"}</p><div class="row" style="justify-content:center;margin-top:14px"><button class="btn" data-a="gotoweek" data-ws="${ws}">Woche ansehen</button></div></div>`;
   }else{
-    const f=totalOf(x)/BASE,P=buildPrep(ws),prepToday=P.sunday.filter(e=>e.items.some(it=>it.d===d)),laterToday=P.later.concat(P.eve).filter(e=>e.d===d);
+    const f=facOf(r,x),P=buildPrep(ws),prepToday=P.sunday.filter(e=>e.items.some(it=>it.d===d)),laterToday=P.later.concat(P.eve).filter(e=>e.d===d);
     h+=`<div class="hero"><div class="big">${r.e}</div><h2>${esc(r.n)}</h2><div class="row" style="justify-content:center;margin-top:8px">${catPill(r.c)}<span class="pill">⏱ ${r.min} Min</span>${kcalPill(r,true)}${tmMini(r)}${persOf(x)!==BASE?`<span class="pill">👥 ${persOf(x)} Personen</span>`:""}${x.boxes?`<span class="pill box">🍱 +${x.boxes} Box</span>`:""}${x.frz?`<span class="pill">❄️ +${x.frz} für später</span>`:""}${x.philip?'<span class="pill star">⭐ Philips Wahl</span>':""}</div>${showKcal()&&x.opt&&kcal(r).opt?`<p class="tiny muted" style="margin-top:6px">${esc(r.opt.l)}: +${kcal(r).opt} kcal je Portion</p>`:""}</div>`;
     if(prepToday.length||laterToday.length){h+=`<div class="sec"><h2>✅ Schon vorbereitet?</h2><div class="card" style="padding:4px 12px">`;
       for(const e of prepToday.concat(laterToday)){const on=w.prep[e.key]&&w.prep[e.key].v;h+=`<div class="item ${on?"done":""}"><button class="check ${on?"on":""}" data-a="prep" data-k="${esc(e.key)}" data-ws="${ws}">${on?"✓":""}</button><div class="it"><b>${esc(e.t)}</b></div></div>`;}
       h+=`</div></div>`;}
     if(r.ph)h+=`<div class="sec"><div class="philip"><div class="ic">🧑‍🍳</div><div class="grow"><b>Philips Job heute</b><p class="small">${esc(r.ph)}</p></div><button class="mini ${x.helped?"on":""}" data-a="helped" data-d="${d}">${x.helped?"Erledigt ✓":"Erledigt?"}</button></div><p class="tiny muted" style="margin:6px 4px">Kochmützen bisher: ${"🧑‍🍳".repeat(Math.min(helpedCount(),10))||"noch keine"}${helpedCount()>10?" +"+(helpedCount()-10):""}</p></div>`;
-    h+=`<div class="sec"><h2>🧾 Zutaten${f!==1?` <span class="pill">für ${totalOf(x)} Portionen</span>`:""}</h2><div class="card" style="padding:6px 14px">${r.zz.map(z=>`<div class="zl"><span>${esc(z.n)}</span><span class="muted">${esc(z.q!=null?fmtQ(z.q*f,z.u):"")}</span></div>`).join("")}${x.opt?r.optz.map(z=>`<div class="zl"><span>${esc(z.n)} <span class="tiny muted">(für 2)</span></span><span class="muted">${esc(fmtQ(z.q,z.u))}</span></div>`).join(""):""}</div></div>`;
+    h+=`<div class="sec"><h2>🧾 Zutaten${f!==1||r.cd?` <span class="pill">für ${r.cd?Math.max(porOf(r),totalOf(x)):totalOf(x)} Portionen</span>`:""}</h2>${r.cd?cdZutatenInfo(r):""}<div class="card" style="padding:6px 14px">${r.zz.map(z=>`<div class="zl"><span>${esc(z.n)}</span><span class="muted">${esc(z.q!=null?fmtQ(z.q*f,z.u):"")}</span></div>`).join("")}${x.opt?r.optz.map(z=>`<div class="zl"><span>${esc(z.n)} <span class="tiny muted">(für 2)</span></span><span class="muted">${esc(fmtQ(z.q,z.u))}</span></div>`).join(""):""}</div></div>`;
     h+=sogehtsHTML(r,f,"h2");
     if(x.boxes)h+=`<div class="sec"><div class="banner"><span>🍱</span><span>Vor dem Servieren ${x.boxes} Portion${x.boxes>1?"en":""} in die Box${x.boxes>1?"en":""} füllen – für morgen Mittag.</span></div></div>`;
     if(x.frz)h+=`<div class="sec"><div class="banner"><span>❄️</span><span>${x.frz} Portion${x.frz>1?"en":""} vor dem Servieren beiseitestellen: abkühlen lassen, in Dosen füllen, mit Datum beschriften und einfrieren – oder für eine andere Variante in den Kühlschrank.</span></div></div>`;
@@ -696,6 +734,7 @@ function vHeute(){
   }
   return h;
 }
+const cdZutatenInfo=r=>!r.zz.length?`<p class="small muted" style="margin:0 4px 8px">Noch keine Zutaten eingetragen. Sie stehen im Rezept in Cookidoo.</p>`:r.est?`<p class="small muted" style="margin:0 4px 8px">Geschätzt. Es gelten die Mengen in Cookidoo.</p>`:"";
 function rateBtns(key){const m=myRating(key);return`<div class="rate"><button class="${m===1?"on":""}" data-a="rate" data-k="${esc(key)}" data-n="1" aria-label="Lecker">👍</button><button class="${m===-1?"on no":""}" data-a="rate" data-k="${esc(key)}" data-n="-1" aria-label="Lieber nicht">👎</button></div>`;}
 function ratedBy(key){const rs=ratingsOf(key);if(!rs.length)return"";return`<p class="tiny muted" style="margin-top:8px">${rs.map(r=>esc(memberName(r.member_id))+" "+(r.rating>0?"👍":"👎")).join(" · ")}</p>`;}
 
@@ -703,14 +742,14 @@ function vRezepte(){
   const q=S.q.trim().toLowerCase(),kid=isKid(),sm=S.sm||"alle";
   const cnt={};ALL.forEach(r=>{const k=smOf(r);cnt[k]=(cnt[k]||0)+1;});
   let rs=ALL.filter(r=>sm==="alle"||smOf(r)===sm);
-  rs=rs.filter(r=>S.filter==="alle"||(S.filter==="eigene"?r.custom:S.filter==="box"?r.box:S.filter==="kind"?r.k:S.filter==="leicht"?isMeal(r)&&kcal(r).portion<=550:
+  rs=rs.filter(r=>S.filter==="alle"||(S.filter==="eigene"?r.custom:S.filter==="box"?r.box:S.filter==="kind"?r.k:S.filter==="cd"?!!r.cd:S.filter==="leicht"?isMeal(r)&&nwOk(r)&&kcal(r).portion<=550:
     S.filter==="protein"?isMeal(r)&&health(r).prot>=25:S.filter==="longevity"?isMeal(r)&&health(r).lon>=3:S.filter==="variante"?!!r.basis:S.filter==="aus"?!!r.nv:S.filter==="tmvoll"||S.filter==="tmteil"?!!tmOf(r)&&r.tm.v===S.filter.slice(2):
     ["reis","wok","tajine"].includes(S.filter)?(r.t||[]).includes(S.filter):r.c===S.filter));
   if(q)rs=rs.filter(r=>(r.n+" "+(r.q||"")+" "+SMN[smOf(r)][1]+" "+r.zz.map(z=>z.n).join(" ")).toLowerCase().includes(q));
   rs.sort((a,b)=>scoreOf(b.key)-scoreOf(a.key)||a.n.localeCompare(b.n,"de"));
-  const F=[["alle","Alle"],["veg","🥦 Vegetarisch"],["fisch","🐟 Fisch"],["gefluegel","🍗 Geflügel"],["fleisch","🥩 Fleisch"],["reis","🍚 Reis"],["wok","🥢 Wok"],["tajine","🏺 Tajine"],["tmvoll","🌀 Thermomix komplett"],["tmteil","🌀 Thermomix teilweise"],["box","🍱 Box-tauglich"],["kind","⭐ Kinderlieblinge"],["eigene","✍️ Eigene"],["variante","🌿 Varianten"],["aus","🚫 Nicht vorschlagen"]];
+  const F=[["alle","Alle"],["veg","🥦 Vegetarisch"],["fisch","🐟 Fisch"],["gefluegel","🍗 Geflügel"],["fleisch","🥩 Fleisch"],["reis","🍚 Reis"],["wok","🥢 Wok"],["tajine","🏺 Tajine"],["tmvoll","🌀 Thermomix komplett"],["tmteil","🌀 Thermomix teilweise"],["box","🍱 Box-tauglich"],["kind","⭐ Kinderlieblinge"],["cd","📗 Cookidoo"],["eigene","✍️ Eigene"],["variante","🌿 Varianten"],["aus","🚫 Nicht vorschlagen"]];
   if(!kid)F.splice(1,0,["leicht","🪶 Leicht (bis 550 kcal)"],["protein","💪 Proteinreich (25 g+)"],["longevity","🌿 Longevity (3+ Punkte)"]);
-  let h=`<div class="row" style="margin:4px 0 10px"><h1 class="grow">Rezepte</h1><button class="btn sm sec" data-a="fotorecipe" aria-label="Rezept aus Fotos">📷 Foto</button><button class="btn sm" data-a="newrecipe">＋ Eigenes</button></div>`+banner();
+  let h=`<h1 style="margin:4px 0 10px">Rezepte</h1><div class="row" style="margin-bottom:10px;flex-wrap:nowrap;gap:6px"><button class="btn sm sec grow" data-a="cdadd" aria-label="Rezept aus Cookidoo">📗 Cookidoo</button><button class="btn sm sec grow" data-a="fotorecipe" aria-label="Rezept aus Fotos">📷 Foto</button><button class="btn sm grow" data-a="newrecipe">＋ Eigenes</button></div>`+banner();
   h+=`<input class="inp" id="q" placeholder="Suchen: Gericht, Zutat oder Buch …" value="${esc(S.q)}" autocomplete="off" style="margin-bottom:8px">`;
   h+=`<div class="chips">${[["alle","Alle Sammlungen","📚"]].concat(SAMMLUNGEN.filter(x=>cnt[x[0]])).map(x=>`<button class="chip ${sm===x[0]?"on":""}" data-a="smfilter" data-k="${x[0]}">${x[2]} ${x[1]}${x[0]!=="alle"?` <span class="muted">${cnt[x[0]]}</span>`:""}</button>`).join("")}</div>`;
   h+=`<div class="chips">${F.map(f=>`<button class="chip ${S.filter===f[0]?"on":""}" data-a="filter" data-k="${f[0]}">${f[1]}</button>`).join("")}</div>`;
@@ -727,9 +766,9 @@ function sheetHTML(){
   const s=S.sheet;if(!s){lastSheet=null;return"";}let b="";
   if(s.type==="pick"){
     const w=week(),d=s.d,cur=w.days[d].r,recent=recentKeys(S.ws),used=new Set(Object.values(w.days).map(y=>y.r).filter(Boolean));
-    const F=[["alle","Alle"],["veg","🥦"],["fisch","🐟"],["gefluegel","🍗"],["reis","🍚 Reis"],["wok","🥢 Wok"],["tajine","🏺 Tajine"],["tm","🌀 Thermomix"],["box","🍱"],["eigene","✍️"]];const f=s.f||"alle";
+    const F=[["alle","Alle"],["veg","🥦"],["fisch","🐟"],["gefluegel","🍗"],["reis","🍚 Reis"],["wok","🥢 Wok"],["tajine","🏺 Tajine"],["tm","🌀 Thermomix"],["cd","📗 Cookidoo"],["box","🍱"],["eigene","✍️"]];const f=s.f||"alle";
     const pq=(s.q||"").trim().toLowerCase();
-    let rs=mealPool().filter(r=>f==="alle"||(f==="box"?r.box:f==="tm"?tmGeht(r):f==="eigene"?r.custom:["reis","wok","tajine"].includes(f)?(r.t||[]).includes(f):r.c===f));
+    let rs=mealPool().filter(r=>f==="alle"||(f==="box"?r.box:f==="tm"?tmGeht(r):f==="cd"?!!r.cd:f==="eigene"?r.custom:["reis","wok","tajine"].includes(f)?(r.t||[]).includes(f):r.c===f));
     if(pq)rs=rs.filter(r=>(r.n+" "+r.zz.map(z=>z.n).join(" ")).toLowerCase().includes(pq));
     rs=rs.map(r=>({r,s:fitScore(r,w,d,{recent})-(used.has(r.key)&&r.key!==cur?3:0)})).sort((a,b)=>b.s-a.s);
     const shared=weekShared(w,d);
@@ -754,24 +793,25 @@ function sheetHTML(){
   else if(s.type==="recipe"){
     const r=BYKEY[s.k];if(!r){S.sheet=null;return"";}
     const w=week(),inWeek=[...Array(7).keys()].filter(d=>w.days[d].r===r.key),meal=isMeal(r),kid=isKid();
-    const y=yieldOf(r),fx=s.x||1,fac=meal?(s.p||BASE)/BASE:fx,zs=(w.zusatz||{})[r.key],onList=zs&&!zs.del;
+    const y=yieldOf(r),fx=s.x||1,fac=meal?(r.cd?1:(s.p||BASE)/BASE):fx,zs=(w.zusatz||{})[r.key],onList=zs&&!zs.del;
     const hh=health(r),basis=r.basis&&BYKEY[r.basis];
     b=`<div class="sh"><h2 class="grow">${r.e} ${esc(r.n)}</h2><button class="iconbtn" data-a="close">✕</button></div>
       <div class="row">${meal?catPill(r.c):""}${smOf(r)!=="haupt"?`<span class="pill">${SMN[smOf(r)][2]} ${SMN[smOf(r)][1]}</span>`:""}<span class="pill">⏱ ${r.min} Min</span>${kcalPill(r,true)}${r.box?'<span class="pill box">🍱 Box-tauglich</span>':""}${tmMini(r)}${r.k?'<span class="pill star">⭐ Kinderliebling</span>':""}${r.custom?'<span class="pill">✍️ eigenes</span>':""}${r.nv?'<span class="pill">🚫 wird nicht vorgeschlagen</span>':""}</div>
       ${r.q?`<p class="small muted" style="margin:8px 2px 0">📚 ${esc(r.q)}</p>`:""}
+      ${r.cd?`<div style="margin-top:12px">${cdBtn(r,true)}</div>`:""}
       ${basis?`<p class="small" style="margin:8px 2px 0">🌿 ${esc(VZ[r.vz]||"Variante")} von <a href="#" data-a="open" data-k="${esc(basis.key)}">${esc(basis.n)}</a></p>`:""}
       ${r.aend&&r.aend.length?`<div class="card" style="margin-top:8px"><b class="small">Was geändert wurde</b><ul class="small" style="margin:6px 0 0;padding-left:18px">${r.aend.map(a=>`<li>${esc(a)}</li>`).join("")}</ul></div>`:""}
       ${meal?`<div class="sec"><h3 style="margin-bottom:6px">In die Woche (${weekLabel(S.ws).replace(/<[^>]+>/g," ").trim().split("KW")[0].trim()})</h3><div class="chips">${[...Array(7).keys()].map(d=>`<button class="chip ${inWeek.includes(d)?"on":""}" data-a="plan" data-k="${esc(r.key)}" data-d="${d}">${DAYS[d]}</button>`).join("")}</div></div>`
       :`<div class="sec card"><div class="row" style="flex-wrap:nowrap"><div class="grow"><b>🛒 Diese Woche backen?</b><p class="tiny muted">${weekLabel(S.ws).replace(/<[^>]+>/g," ").trim()}</p></div>
           <span class="stepper"><button data-a="rx" data-n="-1" aria-label="weniger">−</button><span style="padding:0 6px">× ${fmtNum(fx)}</span><button data-a="rx" data-n="1" aria-label="mehr">+</button></span></div>
           <button class="btn ${onList?"sec":""} block" style="margin-top:10px" data-a="zusatz" data-k="${esc(r.key)}">${onList?"✓ Steht auf dem Einkaufszettel – entfernen":"Zutaten auf den Einkaufszettel"}</button></div>`}
-      <div class="sec"><div class="row" style="margin-bottom:6px;flex-wrap:nowrap"><h3 class="grow">Zutaten${meal?"":` <span class="tiny muted" style="font-weight:600">ergibt ${fmtNum(y.n*fx)} ${esc(y.e)}</span>`}</h3>${meal?`<span class="stepper"><button data-a="rpers" data-n="-1" aria-label="weniger">−</button><span style="padding:0 6px">für ${s.p||BASE} Pers.</span><button data-a="rpers" data-n="1" aria-label="mehr">+</button></span>`:""}</div>
-        <div class="card" style="padding:6px 14px">${r.zz.map(z=>`<div class="zl"><span>${esc(z.n)}</span><span class="muted">${esc(z.q!=null?fmtQ(z.q*fac,z.u):"")}</span></div>`).join("")}</div>${r.opt?`<p class="tiny muted" style="margin:6px 4px">${esc(r.opt.l)}: ${r.optz.map(z=>esc(fmtQ(z.q,z.u)+" "+z.n)).join(", ")}${showKcal()&&kcal(r).opt?` (+${kcal(r).opt} kcal je Portion)`:""}</p>`:""}
-      ${showKcal()?`<p class="tiny muted" style="margin:6px 4px">Kalorien und Eiweiß sind eine Einschätzung aus den Zutaten (etwa ±15 %)${meal?", eine Portion = eine Person":""}.${kcal(r).miss.length?" Ohne Wert: "+esc(kcal(r).miss.join(", "))+".":""}</p>`:""}</div>
-      ${!kid&&meal?`<div class="sec card"><b>🌿 Gesundheits-Check</b><span class="tiny muted"> je Portion</span>
+      <div class="sec"><div class="row" style="margin-bottom:6px;flex-wrap:nowrap"><h3 class="grow">Zutaten${meal?(r.cd?` <span class="tiny muted" style="font-weight:600">für ${fmtNum(porOf(r))} Portionen wie in Cookidoo</span>`:""):` <span class="tiny muted" style="font-weight:600">ergibt ${fmtNum(y.n*fx)} ${esc(y.e)}</span>`}</h3>${meal&&!r.cd?`<span class="stepper"><button data-a="rpers" data-n="-1" aria-label="weniger">−</button><span style="padding:0 6px">für ${s.p||BASE} Pers.</span><button data-a="rpers" data-n="1" aria-label="mehr">+</button></span>`:""}</div>
+        ${r.cd?cdZutatenInfo(r):""}${r.zz.length?`<div class="card" style="padding:6px 14px">${r.zz.map(z=>`<div class="zl"><span>${esc(z.n)}</span><span class="muted">${esc(z.q!=null?fmtQ(z.q*fac,z.u):"")}</span></div>`).join("")}</div>`:""}${r.opt?`<p class="tiny muted" style="margin:6px 4px">${esc(r.opt.l)}: ${r.optz.map(z=>esc(fmtQ(z.q,z.u)+" "+z.n)).join(", ")}${showKcal()&&kcal(r).opt?` (+${kcal(r).opt} kcal je Portion)`:""}</p>`:""}
+      ${showKcal()&&nwOk(r)?`<p class="tiny muted" style="margin:6px 4px">Kalorien und Eiweiß sind eine Einschätzung aus den Zutaten (etwa ±15 %)${meal?", eine Portion = eine Person":""}.${kcal(r).miss.length?" Ohne Wert: "+esc(kcal(r).miss.join(", "))+".":""}</p>`:""}</div>
+      ${!kid&&meal&&nwOk(r)?`<div class="sec card"><b>🌿 Gesundheits-Check</b><span class="tiny muted"> je Portion</span>
         <div class="hc" style="margin-top:8px"><span class="pill ${hh.prot>=25?"good":""}">💪 ${hh.prot} g Eiweiß</span><span class="pill ${hh.gem>=200?"good":""}">🥦 ${hh.gem} g Gemüse</span>${hh.isHuel?'<span class="pill good">🫘 Hülsenfrüchte</span>':""}${hh.isVk?'<span class="pill good">🌾 Vollkorn</span>':""}${hh.isNussOel?'<span class="pill good">🫒 Nüsse/Olivenöl</span>':""}${hh.isFisch?'<span class="pill good">🐟 Fisch</span>':""}${hh.rot>0?`<span class="pill fleisch">🥩 ${Math.round(hh.rot)} g Fleisch/Wurst</span>`:""}${hh.fett>=20?`<span class="pill fleisch">🧈 viel Butter/Sahne</span>`:""}<span class="pill">🌿 Longevity ${hh.lon}/5</span></div>
-        ${hh.deftig?`<p class="small" style="margin-top:10px">Eher deftig – wie wäre eine gesündere Variante? Das Original bleibt erhalten.</p>`:""}</div>`:""}
-      ${!kid?`<div class="sec"><h3 style="margin-bottom:6px">✨ Variante erstellen</h3>${window.KP_PREVIEW?`<p class="small muted">Geht in der richtigen App, nicht in dieser Vorschau.</p>`:!online()?`<p class="small muted">Dafür bitte unter ⚙️ anmelden.</p>`:`<div class="chips" style="flex-wrap:wrap">${Object.entries(VZ).map(([k,l])=>`<button class="chip ${hh.deftig&&k==="gesuender"?"on":""}" data-a="variante" data-k="${esc(r.key)}" data-z="${k}">${VZI[k]} ${l}</button>`).join("")}</div><p class="tiny muted" style="margin-top:4px">Claude schreibt das Rezept um und erklärt die Änderungen. Ihr prüft und speichert es als neues Rezept.</p>`}</div>`:""}
+        ${hh.deftig&&!r.cd?`<p class="small" style="margin-top:10px">Eher deftig – wie wäre eine gesündere Variante? Das Original bleibt erhalten.</p>`:""}</div>`:""}
+      ${!kid&&!r.cd?`<div class="sec"><h3 style="margin-bottom:6px">✨ Variante erstellen</h3>${window.KP_PREVIEW?`<p class="small muted">Geht in der richtigen App, nicht in dieser Vorschau.</p>`:!online()?`<p class="small muted">Dafür bitte unter ⚙️ anmelden.</p>`:`<div class="chips" style="flex-wrap:wrap">${Object.entries(VZ).map(([k,l])=>`<button class="chip ${hh.deftig&&k==="gesuender"?"on":""}" data-a="variante" data-k="${esc(r.key)}" data-z="${k}">${VZI[k]} ${l}</button>`).join("")}</div><p class="tiny muted" style="margin-top:4px">Claude schreibt das Rezept um und erklärt die Änderungen. Ihr prüft und speichert es als neues Rezept.</p>`}</div>`:""}
       ${r.p.length?`<div class="sec"><h3 style="margin-bottom:6px">🔪 Am Sonntag vorbereiten</h3><div class="card" style="padding:6px 14px">${r.p.map(p=>`<div class="zl"><span>${esc(p.t)}</span><span class="muted tiny">${p.m}′ · hält ${p.h} T.</span></div>`).join("")}</div></div>`:""}
       ${tmBoxHTML(r,s)}
       ${sogehtsHTML(r,fac)}
@@ -827,8 +867,38 @@ function sheetHTML(){
         ${row("boxes","🍱","Mittagsboxen","für den nächsten Tag",x.boxes||0)}
         ${row("frz","❄️","Für später","zum Einfrieren oder für eine andere Variante",x.frz||0)}
       </div>
-      <div class="banner" style="margin-top:12px"><span>🧮</span><span class="small">Gekocht werden <b>${totalOf(x)} Portionen</b> – Einkaufszettel und Rezept rechnen das automatisch hoch${r&&r.opt&&x.opt?". Der Zusatz „"+esc(r.opt.l)+"“ bleibt für 2":""}.</span></div>
+      <div class="banner" style="margin-top:12px"><span>🧮</span><span class="small">Gekocht werden <b>${totalOf(x)} Portionen</b> – ${r&&r.cd?`das Cookidoo-Rezept ist für ${fmtNum(porOf(r))}, eingekauft wird mindestens die ganze Rezeptmenge`:"Einkaufszettel und Rezept rechnen das automatisch hoch"}${r&&r.opt&&x.opt?". Der Zusatz „"+esc(r.opt.l)+"“ bleibt für 2":""}.</span></div>
       ${totalOf(x)!==BASE?`<button class="btn ghost block" style="margin-top:10px" data-a="mreset">Zurück auf ${BASE} Personen</button>`:""}`;
+  }
+  else if(s.type==="cdadd"){
+    b=`<div class="sh"><h2 class="grow">📗 Aus Cookidoo</h2><button class="iconbtn" data-a="close">✕</button></div>
+      <p class="small">In Cookidoo beim Rezept auf „Teilen“ tippen, den Link kopieren und hier einfügen. Mehrere Links auf einmal gehen auch.</p>
+      ${s.err?`<div class="banner err" style="margin-top:10px"><span>⚠️</span><span class="small">${esc(s.err)}</span></div>`:""}
+      <form data-f="cdadd"><textarea class="inp" name="t" rows="5" style="margin-top:10px" aria-label="Link aus Cookidoo" placeholder="https://cookidoo.de/recipes/recipe/de-DE/r…">${esc(s.t||"")}</textarea>
+        <button type="button" class="btn sec block" style="margin-top:8px" data-a="cdpaste">📋 Kopierten Link einfügen</button>
+        <button class="btn block" style="margin-top:8px">Weiter</button></form>`;
+  }
+  else if(s.type==="cdedit"){
+    const v=s.v,A=s.ai||{},meal=["haupt","suess"].includes(v.sm),kid=isKid(),hatZ=!!String(v.z||"").trim();
+    b=`<div class="sh"><h2 class="grow">📗 ${s.id?"Cookidoo-Gericht bearbeiten":"Aus Cookidoo"}${s.n>1?` <span class="pill">${s.i} von ${s.n}</span>`:""}</h2><button class="iconbtn" data-a="close">✕</button></div>
+    <form data-f="cd">
+      <label class="f">Name des Rezepts</label><input class="inp" name="n" required maxlength="80" value="${esc(v.n)}" placeholder="So wie in Cookidoo">
+      <p class="tiny muted" style="margin-top:4px;overflow-wrap:anywhere">Link: <a href="${esc(cdUrl(v.cd)||"#")}" style="color:inherit" target="_blank" rel="noopener">${esc(String(v.cd).replace(/^https:\/\//,""))}</a></p>
+      <div class="row" style="flex-wrap:nowrap"><div class="grow"><label class="f">Kategorie</label><select class="inp" name="c">${Object.entries(CATS).map(([k,c])=>`<option value="${k}" ${v.c===k?"selected":""}>${c[1]} ${c[0]}</option>`).join("")}</select></div>
+        <div style="width:88px"><label class="f">Minuten</label><input class="inp" name="min" type="number" inputmode="numeric" min="5" max="600" value="${esc(v.min)}"></div>
+        <div style="width:88px"><label class="f">Portionen</label><input class="inp" name="por" type="number" inputmode="numeric" min="1" max="60" value="${esc(v.por)}"></div></div>
+      <p class="tiny muted" style="margin-top:4px">Zeit und Portionen so, wie sie in Cookidoo stehen.</p>
+      <label class="f">Sammlung</label><select class="inp" name="sm">${SAMMLUNGEN.map(x=>`<option value="${x[0]}" ${v.sm===x[0]?"selected":""}>${x[2]} ${x[1]}</option>`).join("")}</select>
+      <div class="row" style="margin-top:10px"><label class="mini ${v.box?"on":""}"><input type="checkbox" name="box" ${v.box?"checked":""} class="hide">🍱 Box-tauglich</label><label class="mini ${v.k?"on":""}"><input type="checkbox" name="k" ${v.k?"checked":""} class="hide">⭐ Kinderliebling</label>${v.sm==="haupt"?`<label class="mini ${v.nv?"on":""}"><input type="checkbox" name="nv" ${v.nv?"checked":""} class="hide">🚫 Nicht vorschlagen</label>`:""}</div>
+      <label class="f">Zutaten für den Einkauf – eine pro Zeile</label>
+      ${A.err?`<div class="banner err" style="margin-bottom:8px"><span>⚠️</span><span class="small">${esc(A.err)}</span></div>`:""}
+      ${kid?"":A.busy?`<p class="small" style="margin-bottom:8px">⏳ Claude schlägt typische Zutaten vor …</p>`:window.KP_PREVIEW||!online()?"":`<button type="button" class="btn sm sec block" style="margin-bottom:8px" data-a="cdzutaten">✨ ${hatZ?"Neu vorschlagen (ersetzt die Liste)":"Zutaten vorschlagen lassen"}</button>`}
+      <textarea class="inp" name="z" rows="8" placeholder="500 g Hähnchenbrust&#10;2 Stk Paprika&#10;1 Dose Kokosmilch">${esc(v.z)}</textarea>
+      <p class="tiny muted" style="margin-top:4px">Für die Portionen oben. ${kid?"":"Der Vorschlag entsteht nur aus dem Namen, nicht aus Cookidoo. "}Ohne Zutaten könnt ihr auch speichern und sie später ergänzen.</p>
+      ${v.est&&hatZ?`<label class="mini ${v.ok?"on":""}" style="margin-top:8px"><input type="checkbox" name="ok" ${v.ok?"checked":""} class="hide">✅ Mit Cookidoo verglichen</label>`:""}
+      <button class="btn block" style="margin-top:16px">${s.rest&&s.rest.length?"Speichern und weiter":"Speichern"}</button>
+      ${s.rest&&s.rest.length?`<button type="button" class="btn ghost block" style="margin-top:8px" data-a="cdskip">Dieses überspringen</button>`:""}
+    </form>`;
   }
   else if(s.type==="cookidoo"){
     const r=BYKEY[s.k];if(!r||!tmSteps(r)){S.sheet=null;return"";}
@@ -885,6 +955,41 @@ function editState(r){
   return{n:r.n,e:r.e||"🍲",c:r.c,min:r.min,box:!!r.box,k:!!r.k,z:r.zz.map(zLine).join("\n"),s:r.s.join("\n"),p:r.p.map(p=>p.t).join("\n"),ph:r.ph||"",
     zd:Object.fromEntries(r.zz.map(z=>[keyOf(z.n),z.d])),nw:Object.assign({},r.nw||{}),pm:Object.fromEntries(r.p.map(p=>[p.t,[p.m,p.h]])),
     sm:smOf(r),q:r.q||"",nv:!!r.nv,yn:yieldOf(r).n,ye:r.y?r.y.e:"Stück",basis:r.basis,vz:r.vz,aend:r.aend,...tmZuForm(r.tm)};
+}
+/* Formular für Cookidoo-Gerichte */
+const CD_EMO={veg:"🥗",fisch:"🐟",gefluegel:"🍗",fleisch:"🍲"};
+function cdState(r,neu){
+  if(!r)return{n:neu.n||"",cd:neu.u,c:"veg",min:45,por:4,sm:"haupt",box:false,k:false,nv:false,z:"",e:"",ph:"",zd:{},nw:{},est:false,ok:false};
+  const v=editState(r);return{n:v.n,cd:r.cd,c:v.c,min:v.min,por:porOf(r),sm:v.sm,box:v.box,k:v.k,nv:v.nv,z:v.z,e:r.e,ph:v.ph,zd:v.zd,nw:v.nw,est:!!r.est,ok:false};
+}
+function readCd(f){const e=f.elements,o={n:e.n.value,c:e.c.value,min:e.min.value,por:e.por.value,sm:e.sm.value,box:e.box.checked,k:e.k.checked,z:e.z.value};if(e.nv)o.nv=e.nv.checked;if(e.ok)o.ok=e.ok.checked;return o;}
+function cdDaten(v){
+  const zd=v.zd||{},nw={},por=Math.max(1,Math.min(60,parseInt(v.por)||4)),meal=["haupt","suess"].includes(v.sm);
+  const z=String(v.z||"").split("\n").map(x=>x.replace(/^[\s•*\-–]+/,"").replace(/\s*@\w+\s*$/,"").trim()).filter(Boolean).slice(0,40).map(l=>{const p=parseZ(l),k=keyOf(p.n);if(v.nw&&v.nw[k])nw[k]=v.nw[k];return l+" @"+(zd[k]||p.d);});
+  const d={n:v.n.trim().slice(0,80),e:v.e||CD_EMO[v.c]||"🍲",c:v.c,min:Math.max(5,Math.min(600,parseInt(v.min)||45)),box:!!v.box,k:!!v.k,z,s:[],p:[],ph:v.ph||"",nw,sm:v.sm,cd:v.cd,por,tm:{v:"voll",g:"Original in Cookidoo, Schritt für Schritt am TM7"}};
+  if(v.sm==="haupt"&&v.nv)d.nv=true;if(!meal)d.y={n:por,e:"Portionen"};if(v.est&&!v.ok&&z.length)d.est=true;
+  return d;
+}
+function cdStart(txt){
+  const alle=cdLinks(txt);
+  if(!alle.length){S.sheet={type:"cdadd",t:txt,err:"Darin steckt kein Link zu einem Cookidoo-Rezept."};render();return;}
+  const da=new Map(ALL.filter(r=>r.cd).map(r=>[cdId(r.cd),r])),neu=alle.filter(x=>!da.has(cdId(x.u)));
+  if(!neu.length){S.sheet={type:"recipe",k:da.get(cdId(alle[0].u)).key};render();toast(alle.length>1?"Die Rezepte sind schon alle da":"Das Rezept ist schon da");return;}
+  S.sheet={type:"cdedit",v:cdState(null,neu[0]),rest:neu.slice(1),i:1,n:neu.length};render();
+  if(neu.length<alle.length)toast((alle.length-neu.length)+" davon sind schon da");
+}
+function cdWeiter(){const s=S.sheet,x=s.rest[0];S.sheet={type:"cdedit",v:cdState(null,x),rest:s.rest.slice(1),i:s.i+1,n:s.n};render();}
+/* Typische Zutaten nur aus dem Namen (Edge Function rezept-zutaten) */
+async function cdZutaten(){
+  const sh=S.sheet;if(!sh||sh.type!=="cdedit"||(sh.ai&&sh.ai.busy))return;
+  if(String(sh.v.n).trim().length<3){sh.ai={err:"Bitte zuerst den Namen des Rezepts eintragen."};keepSheetScroll(render);return;}
+  sh.ai={busy:true};keepSheetScroll(render);
+  try{
+    const res=await FS.fn("rezept-zutaten",{name:sh.v.n.trim(),portionen:parseInt(sh.v.por)||4,sammlung:sh.v.sm,bekannt:[...new Set(ALL.flatMap(r=>r.zz.map(z=>z.n)))].sort()});
+    if(!res||!Array.isArray(res.z)||!res.z.length)throw new Error((res&&res.hinweis)||"Zu diesem Namen gibt es keinen Vorschlag.");
+    Object.assign(sh.v,{z:res.z.join("\n"),zd:res.abt||{},nw:res.nw||{},est:true,ok:false},CATS[res.c]?{c:res.c}:{},res.e?{e:res.e}:{});sh.ai=null;
+  }catch(err){sh.ai={err:netErr(err)};}
+  if(S.sheet===sh)keepSheetScroll(render);
 }
 /* tmx hält, was das Formular nicht zeigt (Begründung zur Einstufung tmx.v, Hinweis, Zeit) */
 const tmZuForm=t=>t&&TMV[t.v]?{tmv:t.v,tms:(t.s||[]).join("\n"),tmx:{v:t.v,g:t.g||"",h:t.h||"",min:t.min||0}}:{tmv:"",tms:"",tmx:{}};
@@ -973,7 +1078,11 @@ document.addEventListener("click",e=>{
     case"variante":e.preventDefault();varianteErstellen(k,b.dataset.z);break;
     case"newrecipe":S.sheet={type:"edit",v:editState(null)};render();break;
     case"fotorecipe":S.sheet={type:"edit",v:editState(null)};render();{const fi=document.getElementById("fotoin");if(fi)fi.click();}break;
-    case"editrecipe":{const r=BYKEY[k];S.sheet={type:"edit",id:r.id,v:editState(r)};render();break;}
+    case"cdadd":S.sheet={type:"cdadd"};render();break;
+    case"cdpaste":Promise.resolve().then(()=>navigator.clipboard.readText()).then(x=>{if(String(x||"").trim())cdStart(x);else toast("Die Zwischenablage ist leer");},()=>toast("Bitte lange ins Feld tippen und „Einsetzen“ wählen"));break;
+    case"cdskip":cdWeiter();break;
+    case"cdzutaten":cdZutaten();break;
+    case"editrecipe":{const r=BYKEY[k];if(r.cd){S.sheet={type:"cdedit",id:r.id,v:cdState(r)};render();break;}S.sheet={type:"edit",id:r.id,v:editState(r)};render();break;}
     case"copyrecipe":{const r=BYKEY[k];const v=editState(r);v.n=r.n+" (unsere Variante)";S.sheet={type:"edit",v};render();break;}
     case"archiverecipe":{if(!confirmInline(b))break;const r=BYKEY[k];const c=S.custom.find(x=>x.id===r.id);if(c){c.archived=true;c._pending=true;rebuild();persist();
         if(online())FS.rest("/rest/v1/meal_recipes?id=eq."+c.id,{method:"PATCH",headers:{Prefer:"return=minimal"},body:{archived:true}}).then(()=>{c._pending=false;persist();}).catch(()=>{});}
@@ -1061,6 +1170,10 @@ function confirmInline(b){if(b.dataset.sure)return true;b.dataset.sure="1";b.tex
 function readFormSafe(f){if(!f)return{};const g=n=>f.elements[n]?f.elements[n].value:"";const o={n:g("n"),c:g("c"),min:g("min"),box:f.elements.box.checked,k:f.elements.k.checked,z:g("z"),s:g("s"),p:g("p"),ph:g("ph"),sm:g("sm"),q:g("q")};
   o.tmv=g("tmv");if(f.elements.tms)o.tms=g("tms");
   if(f.elements.nv)o.nv=f.elements.nv.checked;if(f.elements.yn){o.yn=g("yn");o.ye=g("ye");}return o;}
+/* Cookidoo-Formulare laufend merken, damit ein Abgleich im Hintergrund nichts löscht */
+for(const ev of["input","change"])document.addEventListener(ev,e=>{const f=e.target.closest&&e.target.closest("form"),s=S.sheet;if(!f||!s)return;
+  if(f.dataset.f==="cdadd"&&s.type==="cdadd")s.t=e.target.value;
+  if(f.dataset.f==="cd"&&s.type==="cdedit"){Object.assign(s.v,readCd(f));if(ev==="change"&&e.target.name==="sm")keepSheetScroll(render);}});
 document.addEventListener("change",e=>{if(e.target.id==="fotoin"){fotoLesen([...e.target.files]);return;}});
 document.addEventListener("change",e=>{if((e.target.name==="sm"||e.target.name==="tmv")&&e.target.closest("form[data-f=recipe]")){const f=e.target.closest("form");S.sheet.v=Object.assign(S.sheet.v,readFormSafe(f));keepSheetScroll(render);}});
 document.addEventListener("change",e=>{const t=e.target;if(t.type==="checkbox"&&t.closest("label.mini"))t.closest("label.mini").classList.toggle("on",t.checked);});
@@ -1072,6 +1185,10 @@ document.addEventListener("submit",async e=>{
   if(kind==="extra"){const n=f.elements.n.value.trim();if(!n)return;const id=now().toString(36);const w=week();w.extra[id]={n:n.slice(0,60),t:now()};saveWeek();render();const i=document.querySelector("form[data-f=extra] input");if(i)i.focus();}
   if(kind==="recipe"){const data=readForm(f);if(!data.n){toast("Bitte einen Namen eingeben");return;}if(!data.z.length){toast("Bitte mindestens eine Zutat eintragen");return;}
     const c=await saveRecipe(data,S.sheet.id);S.sheet={type:"recipe",k:"c:"+c.id};render();toast("Rezept gespeichert");}
+  if(kind==="cdadd")cdStart(f.elements.t.value);
+  if(kind==="cd"){const s=S.sheet;Object.assign(s.v,readCd(f));if(!s.v.n.trim()){toast("Bitte einen Namen eingeben");return;}if(s.save)return;s.save=true;
+    const c=await saveRecipe(cdDaten(s.v),s.id);if(S.sheet!==s)return;
+    if(s.rest&&s.rest.length){cdWeiter();toast("Gespeichert – weiter mit dem nächsten");}else{S.sheet={type:"recipe",k:"c:"+c.id};render();toast("Gespeichert");}}
   if(kind==="login"){S.ui.busy=true;S.ui.err=null;S.ui.mail=f.elements.mail.value;render();
     try{const m=await FS.signIn(f.elements.mail.value,f.elements.pw.value);S.ui.busy=false;if(!m){S.ui.err="Angemeldet, aber das Konto gehört noch zu keiner Familie.";render();return;}
       /* lokale Bewertungen dem Konto zuordnen */
@@ -1080,7 +1197,10 @@ document.addEventListener("submit",async e=>{
     }catch(err){S.ui.busy=false;S.ui.err=err.message;render();}}
 });
 
-/* ---------- Start ---------- */
+/* ---------- Start ----------
+   ?cd=<geteilter Text oder Link> öffnet gleich das Cookidoo-Formular, z. B. für einen iPhone-Kurzbefehl im Teilen-Menü */
+try{const q=new URLSearchParams(location.search),x=["cd","title","text","url"].map(k=>q.get(k)).filter(Boolean).join("\n");
+  if(x){history.replaceState(null,"",location.pathname);S.tab="rezepte";cdStart(x.slice(0,4000));}}catch(e){}
 render();
 if(online())syncAll();
 </script>
