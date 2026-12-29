@@ -123,6 +123,7 @@ a.btn{text-decoration:none}
 .progress i{display:block;height:100%;background:var(--herb);border-radius:4px;transition:width .3s}
 .add{display:flex;gap:8px;margin-top:8px}
 .inp{width:100%;border:1.5px solid var(--line);background:var(--card);border-radius:11px;padding:10px 12px;font-size:1rem}
+input.inp,select.inp{min-height:46px} /* iOS zeigt Auswahlfelder sonst flacher als Textfelder */
 textarea.inp{min-height:90px;resize:vertical;line-height:1.4}
 label.f{display:block;font-size:.82rem;font-weight:800;margin:12px 0 5px}
 
@@ -281,7 +282,7 @@ const TMV={voll:["🌀 Thermomix komplett","komplett"],teil:["🌀 Thermomix tei
 const tmOf=r=>r&&r.tm&&TMV[r.tm.v]?r.tm:null;
 const tmGeht=r=>{const t=tmOf(r);return!!t&&t.v!=="nein";};
 const tmSteps=r=>{const t=tmOf(r);return t&&t.v!=="nein"&&Array.isArray(t.s)&&t.s.length?t.s:null;};
-const tmMini=r=>r.cd?'<span class="pill tm">📗 Cookidoo</span>':tmGeht(r)?`<span class="pill tm">🌀 TM7 ${TMV[r.tm.v][1]}</span>`:"";
+const tmMini=r=>r.cd?'<span class="pill tm">📗 TM7 · Cookidoo</span>':tmGeht(r)?`<span class="pill tm">🌀 TM7 ${TMV[r.tm.v][1]}</span>`:"";
 const tmSplit=s=>{const m=String(s).match(/^(.*?)\s*\[([^\[\]]+)\]\s*$/s);return m?{t:m[1],e:m[2].split(/\s+\/\s+/).map(x=>x.trim()).filter(Boolean)}:{t:String(s),e:[]};};
 const tmIcon=e=>/^[\d.,–-]+\s*(sek|min|std)/i.test(e)?"⏱️ ":/°c|varoma/i.test(e)?"🌡️ ":/linkslauf/i.test(e)?"↺ ":/^(stufe|sanft|turbo)/i.test(e)?"⚙️ ":"🌀 ";
 function tmStepsHTML(r,fac){const t=r.tm;
@@ -298,7 +299,7 @@ function sogehtsHTML(r,fac,lvl){
 }
 /* ---------- Gerichte aus Cookidoo ----------
    Eigenes Rezept mit r.cd = Link zum Original und r.por = Portionen dort. Gespeichert werden nur Name, Link und das,
-   was die Familie selbst einträgt (Kategorie, Zeit, Zutaten für den Einkauf). Zutaten und Schritte werden nicht aus Cookidoo ausgelesen.
+   was die Familie selbst einträgt oder per Screenshot einliest (Kategorie, Zeit, Zutaten für den Einkauf). Die App ruft Cookidoo nicht ab, die Zubereitung bleibt dort.
    Am TM7 wird die Originalmenge gekocht, deshalb stehen die Zutaten in r.z für r.por Portionen (nicht für BASE).
    r.est = Zutaten sind von Claude aus dem Namen geschätzt und noch nicht mit Cookidoo verglichen. */
 const CD_HOST=/^cookidoo\.(thermomix\.com|[a-z]{2,3}|co\.[a-z]{2}|com\.[a-z]{2})$/;
@@ -319,7 +320,7 @@ function cdName(s){s=String(s);const z=s.match(/[„“"]([^„“”"]{3,80})[�
 const porOf=r=>r.cd?(r.por>0?r.por:4):BASE;
 const facOf=(r,x)=>r.cd?Math.max(1,totalOf(x)/porOf(r)):totalOf(x)/BASE;
 /* Ohne brauchbare Mengen keine Kalorien- und Gesundheitswerte zeigen oder werten */
-const nwOk=r=>!r.cd||!isMeal(r)||kcal(r).portion>=150;
+const nwOk=r=>!r.cd||!isMeal(r)||kcal(r).portion>=150||r.zz.filter(z=>z.q!=null).length>=4;
 function geplantJe(){const s=new Set();for(const w of Object.values(S.weeks))for(const d of Object.values(w.days||{}))if(d.cook&&d.r)s.add(d.r);return s;}
 const cdBtn=(r,block)=>{const u=cdUrl(r.cd);return u?`<a class="btn ${block?"block":""}" href="${esc(u)}" target="_blank" rel="noopener">📗 In Cookidoo öffnen</a>`:"";};
 /* Texte für „Meine Kreationen“ in Cookidoo, in Thermomix-Schreibweise: „Öl zugeben und dünsten, 3 Min./120°C/Stufe 1“.
@@ -873,6 +874,7 @@ function sheetHTML(){
   else if(s.type==="cdadd"){
     b=`<div class="sh"><h2 class="grow">📗 Aus Cookidoo</h2><button class="iconbtn" data-a="close">✕</button></div>
       <p class="small">In Cookidoo beim Rezept auf „Teilen“ tippen, den Link kopieren und hier einfügen. Mehrere Links auf einmal gehen auch.</p>
+      <p class="small muted" style="margin-top:6px">📷 Tipp: Macht in Cookidoo gleich einen Screenshot der Zutatenliste, dann füllt sich der Einkaufszettel von selbst.</p>
       ${s.err?`<div class="banner err" style="margin-top:10px"><span>⚠️</span><span class="small">${esc(s.err)}</span></div>`:""}
       <form data-f="cdadd"><textarea class="inp" name="t" rows="5" style="margin-top:10px" aria-label="Link aus Cookidoo" placeholder="https://cookidoo.de/recipes/recipe/de-DE/r…">${esc(s.t||"")}</textarea>
         <button type="button" class="btn sec block" style="margin-top:8px" data-a="cdpaste">📋 Kopierten Link einfügen</button>
@@ -884,7 +886,7 @@ function sheetHTML(){
     <form data-f="cd">
       <label class="f">Name des Rezepts</label><input class="inp" name="n" required maxlength="80" value="${esc(v.n)}" placeholder="So wie in Cookidoo">
       <p class="tiny muted" style="margin-top:4px;overflow-wrap:anywhere">Link: <a href="${esc(cdUrl(v.cd)||"#")}" style="color:inherit" target="_blank" rel="noopener">${esc(String(v.cd).replace(/^https:\/\//,""))}</a></p>
-      <div class="row" style="flex-wrap:nowrap"><div class="grow"><label class="f">Kategorie</label><select class="inp" name="c">${Object.entries(CATS).map(([k,c])=>`<option value="${k}" ${v.c===k?"selected":""}>${c[1]} ${c[0]}</option>`).join("")}</select></div>
+      <div class="row" style="flex-wrap:nowrap;align-items:flex-end"><div class="grow"><label class="f">Kategorie</label><select class="inp" name="c">${Object.entries(CATS).map(([k,c])=>`<option value="${k}" ${v.c===k?"selected":""}>${c[1]} ${c[0]}</option>`).join("")}</select></div>
         <div style="width:88px"><label class="f">Minuten</label><input class="inp" name="min" type="number" inputmode="numeric" min="5" max="600" value="${esc(v.min)}"></div>
         <div style="width:88px"><label class="f">Portionen</label><input class="inp" name="por" type="number" inputmode="numeric" min="1" max="60" value="${esc(v.por)}"></div></div>
       <p class="tiny muted" style="margin-top:4px">Zeit und Portionen so, wie sie in Cookidoo stehen.</p>
@@ -892,9 +894,12 @@ function sheetHTML(){
       <div class="row" style="margin-top:10px"><label class="mini ${v.box?"on":""}"><input type="checkbox" name="box" ${v.box?"checked":""} class="hide">🍱 Box-tauglich</label><label class="mini ${v.k?"on":""}"><input type="checkbox" name="k" ${v.k?"checked":""} class="hide">⭐ Kinderliebling</label>${v.sm==="haupt"?`<label class="mini ${v.nv?"on":""}"><input type="checkbox" name="nv" ${v.nv?"checked":""} class="hide">🚫 Nicht vorschlagen</label>`:""}</div>
       <label class="f">Zutaten für den Einkauf – eine pro Zeile</label>
       ${A.err?`<div class="banner err" style="margin-bottom:8px"><span>⚠️</span><span class="small">${esc(A.err)}</span></div>`:""}
-      ${kid?"":A.busy?`<p class="small" style="margin-bottom:8px">⏳ Claude schlägt typische Zutaten vor …</p>`:window.KP_PREVIEW||!online()?"":`<button type="button" class="btn sm sec block" style="margin-bottom:8px" data-a="cdzutaten">✨ ${hatZ?"Neu vorschlagen (ersetzt die Liste)":"Zutaten vorschlagen lassen"}</button>`}
+      ${A.info?`<div class="banner" style="margin-bottom:8px"><span>✅</span><span class="small">${esc(A.info)}</span></div>`:""}
+      ${window.KP_PREVIEW||!online()?`<p class="tiny muted" style="margin-bottom:8px">Screenshots einlesen geht in der App, wenn ihr angemeldet seid.</p>`
+      :A.busy?`<p class="small" style="margin-bottom:8px">⏳ ${A.fotos?`Lese ${A.fotos} Screenshot${A.fotos>1?"s":""} … das dauert etwa 10–30 Sekunden.`:"Claude schätzt typische Zutaten …"}</p>`
+      :`<label class="btn ${hatZ?"sec":""} block" style="margin:0 0 8px"><input type="file" id="cdfotoin" accept="image/*" multiple class="hide">📷 ${hatZ?"Screenshots neu einlesen":"Screenshots der Zutaten einlesen"}</label>${kid?"":`<button type="button" class="btn sm ghost block" style="margin-bottom:8px" data-a="cdzutaten">✨ ${hatZ?"Neu schätzen (ersetzt die Liste)":"Ohne Screenshot: Zutaten schätzen lassen"}</button>`}`}
       <textarea class="inp" name="z" rows="8" placeholder="500 g Hähnchenbrust&#10;2 Stk Paprika&#10;1 Dose Kokosmilch">${esc(v.z)}</textarea>
-      <p class="tiny muted" style="margin-top:4px">Für die Portionen oben. ${kid?"":"Der Vorschlag entsteht nur aus dem Namen, nicht aus Cookidoo. "}Ohne Zutaten könnt ihr auch speichern und sie später ergänzen.</p>
+      <p class="tiny muted" style="margin-top:4px">Für die Portionen oben. Ohne Zutaten könnt ihr auch speichern und sie später ergänzen.</p>
       ${v.est&&hatZ?`<label class="mini ${v.ok?"on":""}" style="margin-top:8px"><input type="checkbox" name="ok" ${v.ok?"checked":""} class="hide">✅ Mit Cookidoo verglichen</label>`:""}
       <button class="btn block" style="margin-top:16px">${s.rest&&s.rest.length?"Speichern und weiter":"Speichern"}</button>
       ${s.rest&&s.rest.length?`<button type="button" class="btn ghost block" style="margin-top:8px" data-a="cdskip">Dieses überspringen</button>`:""}
@@ -979,7 +984,7 @@ function cdStart(txt){
   if(neu.length<alle.length)toast((alle.length-neu.length)+" davon sind schon da");
 }
 function cdWeiter(){const s=S.sheet,x=s.rest[0];S.sheet={type:"cdedit",v:cdState(null,x),rest:s.rest.slice(1),i:s.i+1,n:s.n};render();}
-/* Typische Zutaten nur aus dem Namen (Edge Function rezept-zutaten) */
+/* Ohne Screenshot: typische Zutaten nur aus dem Namen (Edge Function rezept-zutaten) */
 async function cdZutaten(){
   const sh=S.sheet;if(!sh||sh.type!=="cdedit"||(sh.ai&&sh.ai.busy))return;
   if(String(sh.v.n).trim().length<3){sh.ai={err:"Bitte zuerst den Namen des Rezepts eintragen."};keepSheetScroll(render);return;}
@@ -987,7 +992,25 @@ async function cdZutaten(){
   try{
     const res=await FS.fn("rezept-zutaten",{name:sh.v.n.trim(),portionen:parseInt(sh.v.por)||4,sammlung:sh.v.sm,bekannt:[...new Set(ALL.flatMap(r=>r.zz.map(z=>z.n)))].sort()});
     if(!res||!Array.isArray(res.z)||!res.z.length)throw new Error((res&&res.hinweis)||"Zu diesem Namen gibt es keinen Vorschlag.");
-    Object.assign(sh.v,{z:res.z.join("\n"),zd:res.abt||{},nw:res.nw||{},est:true,ok:false},CATS[res.c]?{c:res.c}:{},res.e?{e:res.e}:{});sh.ai=null;
+    cdUebernehmen(sh,res,true);sh.ai=null;
+  }catch(err){sh.ai={err:netErr(err)};}
+  if(S.sheet===sh)keepSheetScroll(render);
+}
+function cdUebernehmen(sh,res,est){Object.assign(sh.v,{z:res.z.join("\n"),zd:res.abt||{},nw:res.nw||{},est,ok:false},CATS[res.c]?{c:res.c}:{},res.e?{e:res.e}:{},res.por>0?{por:res.por}:{},res.min>0?{min:res.min}:{});}
+/* Zutatenliste, Portionen und Zeit aus eigenen Screenshots; die Zubereitung bleibt in Cookidoo */
+const MAX_CDFOTOS=5;
+async function cdFotos(files){
+  const sh=S.sheet;if(!sh||sh.type!=="cdedit"||(sh.ai&&sh.ai.busy))return;
+  files=files.filter(f=>/^image\//.test(f.type)||/\.(jpe?g|png|heic|heif|webp)$/i.test(f.name));if(!files.length)return;
+  if(files.length>MAX_CDFOTOS){sh.ai={err:`Bitte höchstens ${MAX_CDFOTOS} Screenshots auswählen, die Zutatenliste reicht.`};keepSheetScroll(render);return;}
+  sh.ai={busy:true,fotos:files.length};keepSheetScroll(render);
+  try{
+    const bilder=[];for(const f of files)bilder.push(await bildVerkleinern(f));
+    const res=await FS.fn("rezept-zutaten",{bilder,name:String(sh.v.n).trim(),bekannt:[...new Set(ALL.flatMap(r=>r.zz.map(z=>z.n)))].sort()});
+    if(!res||!Array.isArray(res.z)||!res.z.length)throw new Error((res&&res.hinweis)||"Auf den Screenshots war keine Zutatenliste zu erkennen.");
+    cdUebernehmen(sh,res,false);
+    const mit=[res.por>0?"Portionen":"",res.min>0?"Zeit":""].filter(Boolean).join(" und ");
+    sh.ai={info:`${res.z.length} Zutat${res.z.length>1?"en":""}${mit?" sowie "+mit:""} übernommen. ${mit?"":"Portionen und Zeit bitte oben eintragen. "}${res.hinweis||""}`.trim()};
   }catch(err){sh.ai={err:netErr(err)};}
   if(S.sheet===sh)keepSheetScroll(render);
 }
@@ -1174,7 +1197,7 @@ function readFormSafe(f){if(!f)return{};const g=n=>f.elements[n]?f.elements[n].v
 for(const ev of["input","change"])document.addEventListener(ev,e=>{const f=e.target.closest&&e.target.closest("form"),s=S.sheet;if(!f||!s)return;
   if(f.dataset.f==="cdadd"&&s.type==="cdadd")s.t=e.target.value;
   if(f.dataset.f==="cd"&&s.type==="cdedit"){Object.assign(s.v,readCd(f));if(ev==="change"&&e.target.name==="sm")keepSheetScroll(render);}});
-document.addEventListener("change",e=>{if(e.target.id==="fotoin"){fotoLesen([...e.target.files]);return;}});
+document.addEventListener("change",e=>{if(e.target.id==="fotoin"){fotoLesen([...e.target.files]);return;}if(e.target.id==="cdfotoin"){cdFotos([...e.target.files]);return;}});
 document.addEventListener("change",e=>{if((e.target.name==="sm"||e.target.name==="tmv")&&e.target.closest("form[data-f=recipe]")){const f=e.target.closest("form");S.sheet.v=Object.assign(S.sheet.v,readFormSafe(f));keepSheetScroll(render);}});
 document.addEventListener("change",e=>{const t=e.target;if(t.type==="checkbox"&&t.closest("label.mini"))t.closest("label.mini").classList.toggle("on",t.checked);});
 document.addEventListener("toggle",e=>{if(e.target.matches&&e.target.matches("details[data-a=checktoggle]"))S.ui.checkOpen=e.target.open;},true);
